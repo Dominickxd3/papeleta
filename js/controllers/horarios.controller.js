@@ -419,7 +419,7 @@
       return `<div${titulo}><strong>${minutosTexto(b.minutosBreak)}</strong><div class="hr-sub">${esc(b.salidaBreak)} – ${esc(b.retornoBreak)}</div>${rep}</div>`;
     }
     if (b.estado === 'sinRetorno') {
-      return `<div${titulo}><strong>Desde ${esc(b.salidaBreak)}</strong><div class="hr-sub hr-txt-warn">Retorno sin registrar</div>${rep}</div>`;
+      return `<div${titulo}><strong>Salida ${esc(b.salidaBreak)}</strong><div class="hr-sub hr-txt-warn">Sin registro de regreso</div>${rep}</div>`;
     }
     if (b.estado === 'revisar' && b.salidaBreak && b.retornoBreak) {
       return `<div${titulo}><strong>${minutosTexto(b.minutosBreak)}</strong><div class="hr-sub">${esc(b.salidaBreak)} – ${esc(b.retornoBreak)}</div><div class="hr-sub hr-txt-warn">Por revisar</div></div>`;
@@ -655,7 +655,12 @@
       avisos.push('De vacaciones' + (num(r.CantidadMarcas) ? ' · Registró ' + plural(num(r.CantidadMarcas), 'marca', 'marcas') : ''));
     } else if (faltaJustificada(r)) avisos.push('Falta justificada');
     else if (esSinMarca(r)) avisos.push('Sin marcaciones');
-    if (comp.breakPorRevisar) avisos.push('Break por revisar. El descuento está pendiente.');
+    if (comp.breakPorRevisar) {
+      const b = HorariosMarcaciones.analizar(r);
+      avisos.push(b.estado === 'sinRetorno'
+        ? 'Solo tiene registro de salida a break (' + b.salidaBreak + '), sin registro de regreso. El descuento del break está pendiente.'
+        : 'Break por revisar. El descuento está pendiente.');
+    }
     const notas = ev.notas.map((n) => ({ ...n }));
     if (comp.breakNoUsado) notas.push({ ok: true, txt: minutosTexto(comp.breakNoUsado) + ' de break sin uso registrado se restaron de la compensación.' });
     tramosPapeleta(r).filter((t) => !esCompensacion(t.tipo)).forEach((t) => {
@@ -1067,7 +1072,7 @@
       const breakTexto = breakInfo.estado === 'porOrden'
         ? esc(breakInfo.salidaBreak + ' – ' + breakInfo.retornoBreak + ' · ' + minutosTexto(breakInfo.minutosBreak))
         : breakInfo.estado === 'sinRetorno'
-          ? esc('Desde ' + breakInfo.salidaBreak) + ' ' + nota('· retorno sin registrar')
+          ? '<span title="' + esc(breakInfo.motivo) + '">Salida ' + esc(breakInfo.salidaBreak) + '</span> <span class="hr-sub hr-txt-warn">· sin regreso</span>'
           : nota(breakInfo.estado === 'revisar' ? 'Por revisar' : 'Sin registro');
       const estado = requiereRevision(r) ? pill('Por revisar', 'warn') : celdaEstado(r);
       return `

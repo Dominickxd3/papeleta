@@ -9,6 +9,9 @@
   const TOLERANCIA_REPETIDA_MIN = 5;
   // Un break más largo que esto se muestra, pero queda Por revisar.
   const BREAK_MAXIMO_MIN = 120;
+  // Horario habitual en que salen a break (12, 13 o 14 h). Solo se usa para
+  // decidir si una marca suelta, sin regreso, es una salida a break.
+  const VENTANA_BREAK = { desde: 12 * 60, hasta: 15 * 60, texto: '12:00 a 14:59' };
 
   function minutos(hora) {
     const match = /^(\d{2}):(\d{2})(?::\d{2})?$/.exec(String(hora || '').trim());
@@ -65,8 +68,23 @@
     if (grupos.length === 1) {
       return revisar('Todas las marcas son casi a la misma hora: revisar entrada y salida', { repetidas: repetidasSin(0, ultimaIdx) });
     }
+    // Una sola marca de break, sin pareja: se muestra como salida a break sin
+    // retorno. La duración queda pendiente.
+    const soloSalida = (i) => {
+      const repetidas = repetidasSin(0, i, ultimaIdx);
+      return { ...resultado, repetidas, salidaBreak: presentes[i], estado: 'sinRetorno',
+        motivo: `Solo tiene registro de salida a break (${presentes[i]}), sin registro de regreso. La duración queda pendiente.${notaDe(repetidas)}` };
+    };
+    const enVentana = (i) => tiempos[i] >= VENTANA_BREAK.desde && tiempos[i] < VENTANA_BREAK.hasta;
+
     const intermedias = grupos.slice(1, -1);
     if (!intermedias.length) {
+      // Sin marcas en medio, una marca extra pegada a la salida que cae en el
+      // horario habitual de break se toma como salida a break (p. ej.
+      // 06:58 · 13:01 · 13:05: break 13:01 sin regreso, salida 13:05).
+      const ultimo = grupos[grupos.length - 1];
+      const candidata = ultimo.idx.slice(0, -1).find(enVentana);
+      if (candidata !== undefined) return soloSalida(candidata);
       const repetidas = repetidasSin(0, ultimaIdx);
       return { ...resultado, repetidas, estado: 'sinRegistro',
         motivo: `Sin marcas de break: las marcas extra son repeticiones de la entrada o la salida.${notaDe(repetidas)}` };
@@ -78,9 +96,10 @@
     const ultima = intermedias[intermedias.length - 1];
     const salidaBreak = primera.marcas[0];
     if (intermedias.length === 1) {
-      const repetidas = repetidasSin(0, primera.idx[0], ultimaIdx);
-      return { ...resultado, repetidas, salidaBreak, estado: 'sinRetorno',
-        motivo: `Salida a break ${salidaBreak}, retorno sin registrar. La duración queda pendiente.${notaDe(repetidas)}` };
+      const candidata = primera.idx.find(enVentana);
+      if (candidata !== undefined) return soloSalida(candidata);
+      return revisar(`Marca intermedia ${salidaBreak} fuera del horario habitual de break (${VENTANA_BREAK.texto}) y sin regreso: revisar.`,
+        { repetidas: repetidasSin(0, primera.idx[0], ultimaIdx), salidaBreak });
     }
     const retornoBreak = ultima.marcas[ultima.marcas.length - 1];
     const minutosBreak = ultima.fin - primera.inicio;
