@@ -153,6 +153,24 @@
       esCompensacion(t.tipo) && t.s < fin && (t.r === null || t.r >= fin));
   }
 
+  // Hora de break de la jornada.
+  const BREAK_HORA_MIN = 60;
+
+  // Si no tomó break y salió antes de la hora de su papeleta "hasta fin de
+  // turno", la hora de break cubre esa salida (p. ej. permiso desde 14:00,
+  // salió 13:05 sin break: los 55 min quedan cubiertos).
+  function creditoBreakSalida(r) {
+    if (!tienePapeleta(r) || esVacaciones(r) || (r.Ajuste && r.Ajuste.NoContarSalida)) return 0;
+    if (HorariosMarcaciones.analizar(r).sinMarcasBreak !== true) return 0;
+    const E = aMinutos(r.HoraEntradaProgramada);
+    const S = aMinutos(r.HoraSalidaProgramada);
+    const U = num(r.CantidadMarcas) > 1 ? aMinutos(r.UltimaMarca) : null;
+    if (U === null) return 0;
+    const t = tramosPapeleta(r).find((x) => (E === null || x.s > E) && (S === null || x.s < S) &&
+      (x.r === null || (S !== null && x.r >= S)) && U < x.s);
+    return t ? Math.min(BREAK_HORA_MIN, t.s - U) : 0;
+  }
+
   function compensacionDia(r) {
     const res = { minutos: 0, tramos: [], breakNoUsado: 0, breakPorRevisar: false };
     if (!tienePapeleta(r) || esVacaciones(r)) return res;
@@ -173,11 +191,12 @@
       const bruto = Math.max(0, fin - ini);
       const salidaAnticipada = bruto > 0 && entrada !== null && t.s > entrada &&
         (t.r === null || (limite !== null && t.r >= limite));
-      const dosMarcasValidas = marcas.cantidad === 2 && marcas.marcas.length === 2 &&
-        aMinutos(marcas.entradaJornada) < aMinutos(marcas.salidaJornada) &&
-        aMinutos(marcas.entradaJornada) !== null && aMinutos(marcas.salidaJornada) !== null;
-      const breakNoUsado = salidaAnticipada && dosMarcasValidas && !res.breakNoUsado ? Math.min(60, bruto) : 0;
-      if (salidaAnticipada && !dosMarcasValidas && marcas.estado !== 'porOrden') res.breakPorRevisar = true;
+      // Sin marcas de break: no tomó break. La hora de break primero cubre lo
+      // que salió antes del permiso (ver evaluarDia) y el resto se resta aquí.
+      const sinBreak = marcas.sinMarcasBreak === true;
+      const disponible = Math.max(0, BREAK_HORA_MIN - creditoBreakSalida(r));
+      const breakNoUsado = salidaAnticipada && sinBreak && !res.breakNoUsado ? Math.min(disponible, bruto) : 0;
+      if (salidaAnticipada && !sinBreak && marcas.estado !== 'porOrden') res.breakPorRevisar = true;
       res.breakNoUsado += breakNoUsado;
       const min = bruto - breakNoUsado;
       if (bruto) res.tramos.push(`${hhmm(t.s)} a ${t.r !== null ? hhmm(t.r) : 'fin de turno'}`);
@@ -240,9 +259,13 @@
           ev.salida = 0;
           ev.notas.push({ ok: true, txt: `Salió ${hhmm(U)} con permiso desde ${hhmm(t.s)}: la salida antes no se descuenta (ajuste)` });
         } else if (U < t.s) {
-          ev.salida = fueraTol(t.s - U);
+          const cubre = creditoBreakSalida(r);
+          ev.salida = fueraTol(t.s - U - cubre);
+          if (cubre) {
+            ev.notas.push({ ok: true, txt: `No tomó break: la hora de break cubre ${minutosTexto(cubre)} (permiso desde ${hhmm(t.s)}, salió ${hhmm(U)})` });
+          }
           ev.notas.push(ev.salida
-            ? { ok: false, txt: `Permiso desde ${hhmm(t.s)}, pero salió ${hhmm(U)}: ${minutosTexto(ev.salida)} antes de lo autorizado` }
+            ? { ok: false, txt: `Permiso desde ${hhmm(t.s)}, pero salió ${hhmm(U)}: ${minutosTexto(ev.salida)} antes de lo autorizado${cubre ? ' (después de usar la hora de break)' : ''}` }
             : { ok: true, txt: `Salió ${hhmm(U)} con permiso desde ${hhmm(t.s)}` });
         } else {
           ev.salida = 0;
@@ -343,7 +366,8 @@
     const aviso = motivo ? `<div class="hr-sub hr-txt-warn">${esc(motivo)}</div>` : '';
     const repetidas = b.repetidas && b.repetidas.length
       ? `<div class="hr-sub">Repetidas: ${b.repetidas.map(esc).join(', ')} (no cambian la entrada, el break ni la salida)</div>` : '';
-    const sinRetorno = b.estado === 'sinRetorno' ? `<div class="hr-sub hr-txt-warn">${esc(b.motivo)}</div>` : '';
+    const sinRetorno = b.estado === 'sinRetorno' ? `<div class="hr-sub hr-txt-warn">${esc(b.motivo)}</div>`
+      : b.estado === 'sinBreak' ? `<div class="hr-sub">${esc(b.motivo)}</div>` : '';
     return `<span title="${marcasTitulo(r)}">${b.marcas.map(esc).join(' · ')}</span>${resto}${repetidas}${sinRetorno}${aviso}`;
   }
 
@@ -421,6 +445,9 @@
     if (b.estado === 'porOrden') {
       const exceso = b.excesoBreak ? `<div class="hr-sub hr-txt-warn">${minutosTexto(b.excesoBreak)} más de 1 h</div>` : '';
       return `<div${titulo}><strong>${minutosTexto(b.minutosBreak)}</strong><div class="hr-sub">${esc(b.salidaBreak)} – ${esc(b.retornoBreak)}</div>${exceso}${rep}</div>`;
+    }
+    if (b.estado === 'sinBreak') {
+      return `<div${titulo}><strong>No tomó break</strong><div class="hr-sub">Salió ${esc(b.salidaJornada)}, antes de hora</div>${rep}</div>`;
     }
     if (b.estado === 'sinRetorno') {
       const estimado = b.retornoEstimado ? `<div class="hr-sub">Regreso estimado ${esc(b.retornoEstimado)} (1 h)</div>` : '';
@@ -1098,6 +1125,8 @@
     if (b.entradaJornada) piezas.push(`<span><small>Entrada</small><b>${esc(b.entradaJornada)}</b></span>`);
     if (b.estado === 'porOrden' || (b.estado === 'revisar' && b.retornoBreak)) {
       piezas.push(`<span><small>Break</small><b>${esc(b.salidaBreak)} – ${esc(b.retornoBreak)}</b> ${esc(minutosTexto(b.minutosBreak))}</span>`);
+    } else if (b.estado === 'sinBreak') {
+      piezas.push('<span><small>Break</small><b>No tomó</b></span>');
     } else if (b.estado === 'sinRetorno') {
       piezas.push(`<span><small>Break</small><b>${esc(b.salidaBreak)}</b> sin regreso</span>`);
     }
@@ -1269,6 +1298,8 @@
       const breakTexto = breakInfo.estado === 'porOrden'
         ? esc(breakInfo.salidaBreak + ' – ' + breakInfo.retornoBreak + ' · ' + minutosTexto(breakInfo.minutosBreak)) +
           (breakInfo.excesoBreak ? ' <span class="hr-sub hr-txt-warn">· ' + minutosTexto(breakInfo.excesoBreak) + ' más de 1 h</span>' : '')
+        : breakInfo.estado === 'sinBreak'
+          ? '<span title="' + esc(breakInfo.motivo) + '">No tomó break</span>'
         : breakInfo.estado === 'sinRetorno'
           ? '<span title="' + esc(breakInfo.motivo) + '">Salida ' + esc(breakInfo.salidaBreak) + '</span> <span class="hr-sub hr-txt-warn">· sin regreso</span>' +
             (breakInfo.retornoEstimado ? ' <span class="hr-sub">· estimado ' + esc(breakInfo.retornoEstimado) + '</span>' : '')

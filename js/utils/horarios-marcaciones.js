@@ -64,13 +64,28 @@
     const presentes = marcas.filter(Boolean);
     const cantidad = Number(fila.CantidadMarcas) || 0;
     const resultado = { marcas: presentes, cantidad, salidaBreak: '', retornoBreak: '', minutosBreak: null,
-      repetidas: [], retornoEstimado: '', excesoBreak: 0, ...jornada(fila, presentes, cantidad) };
+      repetidas: [], retornoEstimado: '', excesoBreak: 0, sinMarcasBreak: false, ...jornada(fila, presentes, cantidad) };
     const revisar = (motivo, extra) => ({ ...resultado, ...extra, estado: 'revisar', motivo });
     if (!cantidad && !presentes.length) return { ...resultado, estado: 'sinRegistro', motivo: 'Sin marcaciones' };
     if (cantidad !== presentes.length) return revisar('No se dispone de todas las marcas del día');
-    if (cantidad <= 2) return { ...resultado, estado: 'sinRegistro', motivo: 'No hay marcas intermedias para identificar el break' };
     const entrada = minutos(fila.HoraEntradaProgramada);
     const salida = minutos(fila.HoraSalidaProgramada);
+    // Sin marcas de break. Si se retiró antes de su salida programada, es
+    // que no tomó break (trabajó de corrido y salió una hora antes).
+    const sinBreak = (repetidas, nota) => {
+      const ultima = minutos(presentes[presentes.length - 1]);
+      const temprano = salida !== null && ultima !== null && ultima < salida;
+      return temprano
+        ? { ...resultado, repetidas, sinMarcasBreak: true, estado: 'sinBreak',
+          motivo: `No tomó break: trabajó de corrido y se retiró a las ${presentes[presentes.length - 1]}, antes de su salida (${fila.HoraSalidaProgramada}).${nota}` }
+        : { ...resultado, repetidas, sinMarcasBreak: true, estado: 'sinRegistro',
+          motivo: repetidas.length ? `Sin marcas de break: las marcas extra son repeticiones de la entrada o la salida.${nota}` : 'No hay marcas intermedias para identificar el break' };
+    };
+    if (cantidad === 2) {
+      const [a, b] = presentes.map(minutos);
+      if (a !== null && b !== null && a < b && !(entrada !== null && salida !== null && salida <= entrada)) return sinBreak([], '');
+    }
+    if (cantidad <= 2) return { ...resultado, estado: 'sinRegistro', motivo: 'No hay marcas intermedias para identificar el break' };
     if (entrada !== null && salida !== null && salida <= entrada) return revisar('Turno que cruza medianoche: revisar las marcas');
     const tiempos = presentes.map(minutos);
     if (tiempos.some((m) => m === null) || tiempos.some((m, i) => i > 0 && m < tiempos[i - 1])) {
@@ -108,15 +123,10 @@
 
     const intermedias = grupos.slice(1, -1);
     if (!intermedias.length) {
-      // Sin marcas en medio, una marca extra pegada a la salida que cae en el
-      // horario habitual de break se toma como salida a break (p. ej.
-      // 06:58 · 13:01 · 13:05: break 13:01 sin regreso, salida 13:05).
-      const ultimo = grupos[grupos.length - 1];
-      const candidata = ultimo.idx.slice(0, -1).find(enVentana);
-      if (candidata !== undefined) return soloSalida(candidata);
+      // Sin marcas en medio. Una marca pegada a la salida (p. ej. 06:58 ·
+      // 13:01 · 13:05) es una repetición de la salida: no tomó break.
       const repetidas = repetidasSin(0, ultimaIdx);
-      return { ...resultado, repetidas, estado: 'sinRegistro',
-        motivo: `Sin marcas de break: las marcas extra son repeticiones de la entrada o la salida.${notaDe(repetidas)}` };
+      return sinBreak(repetidas, notaDe(repetidas));
     }
 
     // SIGA devuelve horas, no un evento confirmado de break. La atribución es
