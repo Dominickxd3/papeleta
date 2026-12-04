@@ -579,3 +579,7 @@ body.dark .hr-modal {
 .hr-switch input:checked + span::before { transform: translateX(18px); }
 .hr-switch input:disabled + span { opacity: .45; cursor: not-allowed; }
 .hr-switch input:focus-visible + span { outline: 2px solid var(--hr-accent); outline-offset: 2px; }
+
+/* Botones para ver el PDF de la papeleta en el historial */
+.hr-papeleta-pdf { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.hr-papeleta-pdf .hr-btn i { margin-right: 4px; }

@@ -389,6 +389,40 @@ function registerHorariosRoutes(app, deps) {
   });
 
   // ==========================================================
+  // PAPELETAS DE UN DIA: devuelve el IdPP de cada numero, para abrir su PDF
+  // con /api/papeletas/:id/pdf desde el historial de Horarios.
+  // ==========================================================
+  app.get('/api/horarios/papeletas-dia', async (req, res) => {
+    try {
+      const acceso = await resolverAcceso(req.user);
+      if (acceso.denegado) {
+        return res.status(403).json({ success: false, message: 'Acceso denegado' });
+      }
+      const dni = String(req.query?.dni || '').trim();
+      const fecha = parseFecha(req.query?.fecha);
+      if (!/^\d{6,15}$/.test(dni) || !fecha) {
+        return res.status(400).json({ success: false, message: 'DNI o fecha no válidos' });
+      }
+      const result = await getPool().request()
+        .input('DNI', sql.VarChar(20), dni)
+        .input('Fecha', sql.Date, isoDate(fecha))
+        .query(`
+          SELECT P.IdPP, P.NumeroPP,
+                 ISNULL(P.EstadoAprobacion, 'PENDIENTE') AS EstadoAprobacion
+          FROM dbo.TBL_GGHH_PapeletaPermiso P
+          WHERE LTRIM(RTRIM(P.DOIPP)) = @DNI
+            AND CAST(P.FechaPermisoPP AS date) = @Fecha
+            AND P.ActivoPP = '1'
+          ORDER BY P.NumeroPP
+        `);
+      return res.json({ success: true, data: result.recordset || [] });
+    } catch (error) {
+      console.error('Error buscando papeletas del dia:', error);
+      return res.status(500).json({ success: false, message: 'No se pudo buscar la papeleta' });
+    }
+  });
+
+  // ==========================================================
   // PERMISO PARA AJUSTAR (solo ADMIN / RRHH lo dan o lo quitan)
   // ==========================================================
   app.get('/api/horarios/permisos-ajuste', async (req, res) => {

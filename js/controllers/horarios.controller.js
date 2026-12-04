@@ -676,11 +676,65 @@
         (r.MotivoPermiso ? '<br>' + esc(tipoOracion(r.MotivoPermiso)) : '') + '</p>' : '';
     const lista = notas.length ? '<ul>' + notas.map((n) =>
       '<li' + (n.ok ? '' : ' class="hr-txt-warn"') + '>' + esc(n.txt) + '</li>').join('') + '</ul>' : '';
+    const pdfs = tienePapeleta(r) && r.NumeroPapeleta
+      ? '<div class="hr-papeleta-pdf">' + String(r.NumeroPapeleta).split('/').map((n) => n.trim()).filter(Boolean)
+        .map((n) => '<button type="button" class="hr-btn hr-btn--sm" data-pdf="' + esc(r.DNI) + '|' + esc(r.Fecha) + '|' + esc(n) + '">' +
+          '<i class="fa-regular fa-file-pdf" aria-hidden="true"></i> Ver papeleta N° ' + esc(n) + '</button>').join('') + '</div>'
+      : '';
     const detalle = datos || lista ? '<details class="hr-impacto__fuente"><summary>' + esc(referencia) + '</summary>' + datos + lista + '</details>' : '';
     return (resumen ? '<dl class="hr-impacto">' + resumen + '</dl>' : '') +
       (avisos.length ? '<p class="hr-impacto__aviso">' + avisos.map(esc).join(' · ') + '</p>' : '') +
       (!resumen && !avisos.length ? '<p class="hr-impacto__aviso">Sin impacto en horas</p>' : '') +
-      detalle + (r.Ajuste ? notaAjuste(r.Ajuste) : '');
+      pdfs + detalle + (r.Ajuste ? notaAjuste(r.Ajuste) : '');
+  }
+
+  // ---------- PDF de la papeleta ----------
+  function cerrarPdf() {
+    const overlay = document.getElementById('hrPdfOverlay');
+    if (!overlay) return;
+    const frame = overlay.querySelector('iframe');
+    if (frame && frame.dataset.url) URL.revokeObjectURL(frame.dataset.url);
+    overlay.remove();
+  }
+
+  async function verPdfPapeleta(dni, fecha, numero, boton) {
+    if (boton) boton.disabled = true;
+    try {
+      const qs = new URLSearchParams({ dni, fecha });
+      const resp = await fetch(`${API_CONFIG.baseURL}/horarios/papeletas-dia?${qs}`, { headers: getAuthHeaders(), cache: 'no-store' });
+      const json = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(json.message || 'No se pudo buscar la papeleta');
+      const pap = (json.data || []).find((x) => String(x.NumeroPP).trim() === String(numero).trim());
+      if (!pap) throw new Error(`No se encontró la papeleta N° ${numero}.`);
+
+      const pdf = await fetch(`${API_CONFIG.baseURL}/papeletas/${Number(pap.IdPP)}/pdf`, { headers: getAuthHeaders() });
+      if (!pdf.ok) {
+        const err = await pdf.json().catch(() => ({}));
+        throw new Error(err.message || `No se pudo abrir el PDF de la papeleta N° ${numero}.`);
+      }
+      const url = URL.createObjectURL(await pdf.blob());
+      cerrarPdf();
+      const overlay = document.createElement('div');
+      overlay.id = 'hrPdfOverlay';
+      overlay.innerHTML = `
+        <div data-cerrar-pdf style="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10000"></div>
+        <div role="dialog" aria-label="Papeleta N° ${esc(numero)}" style="position:fixed;inset:2.5vh 2.5vw;background:#fff;border-radius:10px;overflow:hidden;z-index:10001;display:flex;flex-direction:column;box-shadow:0 18px 45px rgba(0,0,0,.35)">
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid #e5e7eb;background:#f8fafc">
+            <strong>Papeleta N° ${esc(numero)}</strong>
+            <button type="button" class="hr-btn hr-btn--sm" data-cerrar-pdf>Cerrar</button>
+          </div>
+          <iframe title="Papeleta N° ${esc(numero)}" style="flex:1;border:0;width:100%"></iframe>
+        </div>`;
+      document.body.appendChild(overlay);
+      const frame = overlay.querySelector('iframe');
+      frame.dataset.url = url;
+      frame.src = url;
+      overlay.querySelectorAll('[data-cerrar-pdf]').forEach((el) => el.addEventListener('click', cerrarPdf));
+    } catch (error) {
+      alert(error.message || 'No se pudo abrir el PDF de la papeleta.');
+    } finally {
+      if (boton) boton.disabled = false;
+    }
   }
 
   // ---------- reporte Excel ----------
@@ -1275,7 +1329,8 @@
     $('hrDrawerOverlay').addEventListener('click', cerrarPanel);
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
-      if (!$('hrAjModal').hidden) cerrarAjuste();
+      if (document.getElementById('hrPdfOverlay')) cerrarPdf();
+      else if (!$('hrAjModal').hidden) cerrarAjuste();
       else if (!$('hrPermModal').hidden) cerrarPermisos();
       else if (state.panel.dni) cerrarPanel();
     });
@@ -1315,6 +1370,12 @@
 
     // Ajustes manuales
     $('hrDrawerTabla').addEventListener('click', (e) => {
+      const pdf = e.target.closest('[data-pdf]');
+      if (pdf) {
+        const [dniPdf, fechaPdf, numero] = pdf.dataset.pdf.split('|');
+        verPdfPapeleta(dniPdf, fechaPdf, numero, pdf);
+        return;
+      }
       const btn = e.target.closest('[data-ajustar]');
       if (!btn) return;
       const [dni, fecha] = btn.dataset.ajustar.split('|');
