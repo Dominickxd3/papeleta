@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="../css/base/reset.css">
   <link rel="stylesheet" href="../css/layout/sidebar.css">
   <link rel="stylesheet" href="../css/layout/topbar.css">
-  <link rel="stylesheet" href="../css/pages/horarios.page.css?v=20261204-pdf1">
+  <link rel="stylesheet" href="../css/pages/horarios.page.css?v=20261204-ajuste2">
 </head>
 <body>
   <script>
@@ -282,12 +282,15 @@
       </header>
 
       <div class="hr-modal__body">
+        <div class="hr-aj-dia" id="hrAjDia"></div>
+
         <fieldset class="hr-aj-group">
           <legend>Qué no debe contar este día</legend>
-          <label class="hr-check"><input type="checkbox" id="hrAjFalta"><span><b>Falta</b><small>No vino, pero está justificado.</small></span></label>
-          <label class="hr-check"><input type="checkbox" id="hrAjTardanza"><span><b>Tardanza</b><small>No se descuenta lo que llegó tarde.</small></span></label>
-          <label class="hr-check"><input type="checkbox" id="hrAjSalida"><span><b>Salida antes de hora</b><small>No se descuenta lo que salió antes.</small></span></label>
-          <label class="hr-check"><input type="checkbox" id="hrAjExtra"><span><b>Tiempo extra</b><small>El tiempo que se quedó no suma a favor.</small></span></label>
+          <label class="hr-check" id="hrAjFaltaFila"><input type="checkbox" id="hrAjFalta"><span><b>Falta <em class="hr-aj-min" id="hrAjFaltaMin"></em></b><small>No vino, pero está justificado.</small></span></label>
+          <label class="hr-check" id="hrAjTardanzaFila"><input type="checkbox" id="hrAjTardanza"><span><b>Tardanza <em class="hr-aj-min" id="hrAjTardanzaMin"></em></b><small id="hrAjTardanzaTxt">No se descuenta lo que llegó tarde.</small></span></label>
+          <label class="hr-check" id="hrAjSalidaFila"><input type="checkbox" id="hrAjSalida"><span><b>Salida antes de hora <em class="hr-aj-min" id="hrAjSalidaMin"></em></b><small id="hrAjSalidaTxt">No se descuenta lo que salió antes.</small></span></label>
+          <label class="hr-check" id="hrAjExtraFila"><input type="checkbox" id="hrAjExtra"><span><b>Tiempo extra <em class="hr-aj-min" id="hrAjExtraMin"></em></b><small id="hrAjExtraTxt">El tiempo que se quedó no suma a favor.</small></span></label>
+          <p class="hr-sub" id="hrAjNada" hidden>Este día no tiene falta, tardanza, salida antes ni tiempo extra que ajustar. Si el horario de SIGA no es el correcto, corrígelo abajo.</p>
         </fieldset>
 
         <fieldset class="hr-aj-group">
@@ -302,6 +305,14 @@
           <span>Motivo <b class="hr-txt-bad">*</b></span>
           <textarea id="hrAjMotivo" rows="3" maxlength="300" placeholder="Ej.: Comisión de servicio autorizada por gerencia"></textarea>
         </label>
+        <div class="hr-aj-chips" id="hrAjChips" aria-label="Motivos frecuentes">
+          <button type="button" class="hr-chip" data-motivo="Olvidó marcar">Olvidó marcar</button>
+          <button type="button" class="hr-chip" data-motivo="Error del reloj">Error del reloj</button>
+          <button type="button" class="hr-chip" data-motivo="Autorizado por jefe">Autorizado por jefe</button>
+          <button type="button" class="hr-chip" data-motivo="Comisión de servicio">Comisión de servicio</button>
+        </div>
+
+        <div class="hr-aj-preview" id="hrAjPreview" aria-live="polite"></div>
         <p class="hr-aj-error" id="hrAjError" role="alert" hidden></p>
       </div>
 
@@ -347,7 +358,7 @@
   <script src="../js/api/api-client.js"></script>
   <script src="../js/api/auth.api.js"></script>
   <script src="../js/utils/horarios-marcaciones.js?v=20261204-breakunico3"></script>
-  <script src="../js/controllers/horarios.controller.js?v=20261204-pdf1"></script>
+  <script src="../js/controllers/horarios.controller.js?v=20261204-ajuste1"></script>
   <script src="../js/sidebar.js"></script>
 </body>
 </html>

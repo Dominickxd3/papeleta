@@ -236,7 +236,10 @@
           if (!esHoy(r)) ev.notas.push({ ok: false, txt: `Permiso desde ${hhmm(t.s)}, pero no marcó su salida` });
           return;
         }
-        if (U < t.s) {
+        if (U < t.s && r.Ajuste && r.Ajuste.NoContarSalida) {
+          ev.salida = 0;
+          ev.notas.push({ ok: true, txt: `Salió ${hhmm(U)} con permiso desde ${hhmm(t.s)}: la salida antes no se descuenta (ajuste)` });
+        } else if (U < t.s) {
           ev.salida = fueraTol(t.s - U);
           ev.notas.push(ev.salida
             ? { ok: false, txt: `Permiso desde ${hhmm(t.s)}, pero salió ${hhmm(U)}: ${minutosTexto(ev.salida)} antes de lo autorizado` }
@@ -972,6 +975,132 @@
 
   let ajusteEnEdicion = null;
 
+  // El dia tal como vino de SIGA, sin el ajuste que pudiera tener guardado.
+  function filaBase(r) {
+    const a = r.Ajuste;
+    if (!a) return { ...r };
+    const [e, s] = String(a.HorarioOriginal || '').split('-');
+    return {
+      ...r, Ajuste: null,
+      HoraEntradaProgramada: e || r.HoraEntradaProgramada,
+      HoraSalidaProgramada: s || r.HoraSalidaProgramada,
+      MinutosTarde: a.MinutosTardeOriginal ?? r.MinutosTarde,
+      MinutosSalidaAntes: a.MinutosSalidaAntesOriginal ?? r.MinutosSalidaAntes
+    };
+  }
+
+  // Aplica en el navegador las mismas reglas que el servidor al guardar un ajuste.
+  function simularAjuste(r, op) {
+    const base = filaBase(r);
+    if (!(op.falta || op.tardanza || op.salida || op.extra || op.entrada || op.salidaHora)) return base;
+    const d = { ...base, Ajuste: {
+      NoContarFalta: !!op.falta, NoContarTardanza: !!op.tardanza, NoContarSalida: !!op.salida, NoContarExtra: !!op.extra,
+      HoraEntrada: op.entrada || null, HoraSalida: op.salidaHora || null,
+      HorarioOriginal: `${hora(base.HoraEntradaProgramada)}-${hora(base.HoraSalidaProgramada)}`
+    } };
+    if (op.entrada) d.HoraEntradaProgramada = op.entrada;
+    if (op.salidaHora) d.HoraSalidaProgramada = op.salidaHora;
+    if (op.entrada || op.salidaHora) {
+      const E = aMinutos(d.HoraEntradaProgramada);
+      const S = aMinutos(d.HoraSalidaProgramada);
+      const P = aMinutos(d.PrimeraMarca);
+      const U = num(d.CantidadMarcas) > 1 ? aMinutos(d.UltimaMarca) : null;
+      d.MinutosTarde = E !== null && P !== null ? Math.max(0, P - E) : 0;
+      d.MinutosSalidaAntes = S !== null && U !== null && (E === null || S > E) ? Math.max(0, S - U) : 0;
+    }
+    if (op.tardanza) d.MinutosTarde = 0;
+    if (op.salida) d.MinutosSalidaAntes = 0;
+    return d;
+  }
+
+  function metricasDia(d) {
+    const ev = evaluarDia(d);
+    const comp = compensacionDia(d);
+    const extra = minutosExtra(d);
+    const salida = ev.salida + ev.permiso;
+    return { falta: esSinMarca(d), tarde: ev.tarde, salida, compensa: comp.minutos, provisional: comp.breakPorRevisar,
+      extra, saldo: extra - (ev.tarde + salida + comp.minutos) };
+  }
+
+  function opcionesAjuste() {
+    return {
+      falta: $('hrAjFalta').checked, tardanza: $('hrAjTardanza').checked,
+      salida: $('hrAjSalida').checked, extra: $('hrAjExtra').checked,
+      entrada: $('hrAjEntrada').value || '', salidaHora: $('hrAjSalidaHora').value || ''
+    };
+  }
+
+  function saldoTexto(min) {
+    if (min > 0) return `a favor ${minutosTexto(min)}`;
+    if (min < 0) return `debe ${minutosTexto(-min)}`;
+    return 'sin saldo';
+  }
+
+  // Muestra los minutos de cada opcion, oculta las que no aplican y
+  // compara el resultado del dia antes y despues del ajuste.
+  function actualizarAjuste() {
+    const r = ajusteEnEdicion;
+    if (!r) return;
+    const op = opcionesAjuste();
+    const soloHorario = metricasDia(simularAjuste(r, { entrada: op.entrada, salidaHora: op.salidaHora }));
+    const base = filaBase(r);
+    const fila = (id, visible, minTxt, detalle) => {
+      const chk = $(id);
+      const mostrar = visible || chk.checked;
+      $(id + 'Fila').hidden = !mostrar;
+      $(id + 'Min').textContent = minTxt ? '· ' + minTxt : '';
+      if (detalle && $(id + 'Txt')) $(id + 'Txt').textContent = detalle;
+      return mostrar;
+    };
+    const llego = hora(base.PrimeraMarca);
+    const salio = num(base.CantidadMarcas) > 1 ? hora(base.UltimaMarca) : '';
+    const visibles = [
+      fila('hrAjFalta', soloHorario.falta, soloHorario.falta ? 'sin marcas' : ''),
+      fila('hrAjTardanza', soloHorario.tarde > 0, soloHorario.tarde ? minutosTexto(soloHorario.tarde) : '',
+        llego ? `Llegó ${llego}. No se descuenta lo que llegó tarde.` : ''),
+      fila('hrAjSalida', soloHorario.salida > 0, soloHorario.salida ? minutosTexto(soloHorario.salida) : '',
+        salio ? `Salió ${salio}. No se descuenta lo que salió antes.` : ''),
+      fila('hrAjExtra', soloHorario.extra > 0, soloHorario.extra ? minutosTexto(soloHorario.extra) : '',
+        salio ? `Salió ${salio}. El tiempo que se quedó no suma a favor.` : '')
+    ].some(Boolean);
+    $('hrAjNada').hidden = visibles;
+
+    const antes = metricasDia(base);
+    const despues = metricasDia(simularAjuste(r, op));
+    const partes = (m) => [
+      m.falta ? 'falta' : '',
+      m.tarde ? `tardanza ${minutosTexto(m.tarde)}` : '',
+      m.salida ? `salida antes ${minutosTexto(m.salida)}` : '',
+      m.compensa ? `por compensar ${minutosTexto(m.compensa)}${m.provisional ? ' (provisional)' : ''}` : '',
+      m.extra ? `extra ${minutosTexto(m.extra)}` : ''
+    ].filter(Boolean).join(' · ') || 'sin descuentos';
+    const igual = JSON.stringify(antes) === JSON.stringify(despues);
+    $('hrAjPreview').innerHTML = `
+      <div><span>Sin ajuste</span><strong>${esc(saldoTexto(antes.saldo))}</strong><small>${esc(partes(antes))}</small></div>
+      <div class="${igual ? '' : 'is-cambio'}"><span>Con este ajuste</span><strong>${esc(saldoTexto(despues.saldo))}</strong><small>${esc(igual ? 'Sin cambios todavía' : partes(despues))}</small></div>`;
+  }
+
+  // Marcas del dia ya clasificadas y botones para ver las papeletas.
+  function resumenMarcasAjuste(r) {
+    const b = HorariosMarcaciones.analizar(r);
+    const piezas = [];
+    if (b.entradaJornada) piezas.push(`<span><small>Entrada</small><b>${esc(b.entradaJornada)}</b></span>`);
+    if (b.estado === 'porOrden' || (b.estado === 'revisar' && b.retornoBreak)) {
+      piezas.push(`<span><small>Break</small><b>${esc(b.salidaBreak)} – ${esc(b.retornoBreak)}</b> ${esc(minutosTexto(b.minutosBreak))}</span>`);
+    } else if (b.estado === 'sinRetorno') {
+      piezas.push(`<span><small>Break</small><b>${esc(b.salidaBreak)}</b> sin regreso</span>`);
+    }
+    if (b.salidaJornada) piezas.push(`<span><small>Salida</small><b>${esc(b.salidaJornada)}</b></span>`);
+    if (!piezas.length) piezas.push('<span><small>Marcas</small><b>Ninguna</b></span>');
+    const repetidas = b.repetidas && b.repetidas.length ? `<p class="hr-sub">Repetidas: ${b.repetidas.map(esc).join(', ')}</p>` : '';
+    const pdfs = tienePapeleta(r) && r.NumeroPapeleta
+      ? '<div class="hr-papeleta-pdf">' + String(r.NumeroPapeleta).split('/').map((n) => n.trim()).filter(Boolean)
+        .map((n) => '<button type="button" class="hr-btn hr-btn--sm" data-pdf="' + esc(r.DNI) + '|' + esc(r.Fecha) + '|' + esc(n) + '">' +
+          '<i class="fa-regular fa-file-pdf" aria-hidden="true"></i> Ver papeleta N° ' + esc(n) + '</button>').join('') + '</div>'
+      : '';
+    return `<div class="hr-aj-marcas">${piezas.join('')}</div>${repetidas}${pdfs}`;
+  }
+
   function abrirAjuste(dni, fecha) {
     const r = state.rows.find((x) => x.DNI === dni && x.Fecha === fecha);
     if (!r) return;
@@ -979,9 +1108,9 @@
     const a = r.Ajuste || {};
     const f = fechaPartes(fecha);
     const horario = a.HorarioOriginal || `${hora(r.HoraEntradaProgramada)}-${hora(r.HoraSalidaProgramada)}`;
-    const marcas = [r.Marca1, r.Marca2, r.Marca3, r.Marca4, r.Marca5, r.Marca6].map(hora).filter(Boolean);
     $('hrAjTitulo').textContent = r.Ajuste ? 'Editar ajuste' : 'Ajustar día';
-    $('hrAjSub').textContent = `${r.Trabajador} · ${f.dia} ${f.corta} · Horario SIGA ${horario.replace('-', ' – ') || 'sin horario'} · Marcas: ${marcas.length ? marcas.join(', ') : 'ninguna'}`;
+    $('hrAjSub').textContent = `${r.Trabajador} · ${f.dia} ${f.corta} · Horario SIGA ${horario.replace('-', ' – ') || 'sin horario'}`;
+    $('hrAjDia').innerHTML = resumenMarcasAjuste(filaBase(r));
     $('hrAjFalta').checked = !!a.NoContarFalta;
     $('hrAjTardanza').checked = !!a.NoContarTardanza;
     $('hrAjSalida').checked = !!a.NoContarSalida;
@@ -991,6 +1120,7 @@
     $('hrAjMotivo').value = a.Motivo || '';
     $('hrAjQuitar').hidden = !r.Ajuste;
     $('hrAjError').hidden = true;
+    actualizarAjuste();
     $('hrAjModal').hidden = false;
     $('hrAjOverlay').hidden = false;
     $('hrAjMotivo').focus();
@@ -1388,6 +1518,23 @@
     $('hrAjQuitar').addEventListener('click', quitarAjuste);
     ['hrAjFalta', 'hrAjTardanza', 'hrAjSalida', 'hrAjExtra', 'hrAjEntrada', 'hrAjSalidaHora', 'hrAjMotivo']
       .forEach((id) => $(id).addEventListener('input', () => { $('hrAjError').hidden = true; }));
+    ['hrAjFalta', 'hrAjTardanza', 'hrAjSalida', 'hrAjExtra', 'hrAjEntrada', 'hrAjSalidaHora']
+      .forEach((id) => $(id).addEventListener('change', actualizarAjuste));
+    $('hrAjChips').addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-motivo]');
+      if (!chip) return;
+      const txt = $('hrAjMotivo').value.trim();
+      const motivo = chip.dataset.motivo;
+      if (!txt.includes(motivo)) $('hrAjMotivo').value = txt ? `${txt}. ${motivo}` : motivo;
+      $('hrAjError').hidden = true;
+      $('hrAjMotivo').focus();
+    });
+    $('hrAjDia').addEventListener('click', (e) => {
+      const pdf = e.target.closest('[data-pdf]');
+      if (!pdf) return;
+      const [dniPdf, fechaPdf, numero] = pdf.dataset.pdf.split('|');
+      verPdfPapeleta(dniPdf, fechaPdf, numero, pdf);
+    });
 
     cargar(false);
     iniciarTiempoReal();

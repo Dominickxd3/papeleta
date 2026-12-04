@@ -583,3 +583,33 @@ body.dark .hr-modal {
 /* Botones para ver el PDF de la papeleta en el historial */
 .hr-papeleta-pdf { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .hr-papeleta-pdf .hr-btn i { margin-right: 4px; }
+
+/* Ajustar dia: marcas clasificadas, minutos por opcion, motivos y resultado */
+.hr-check[hidden] { display: none; }
+.hr-aj-dia { display: flex; flex-direction: column; gap: 6px; }
+.hr-aj-dia .hr-papeleta-pdf { margin: 0; }
+.hr-aj-marcas { display: flex; flex-wrap: wrap; gap: 8px; }
+.hr-aj-marcas > span {
+  display: flex; flex-direction: column; padding: 6px 10px; border: 1px solid var(--hr-line);
+  border-radius: 8px; font-size: .85rem; color: var(--hr-text-2);
+}
+.hr-aj-marcas small { font-size: .72rem; color: var(--hr-muted); text-transform: uppercase; letter-spacing: .02em; }
+.hr-aj-marcas b { font-size: .95rem; color: var(--hr-text, inherit); }
+.hr-aj-min { font-style: normal; font-weight: 600; color: var(--hr-warn); }
+.hr-aj-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -4px; }
+.hr-chip {
+  border: 1px solid var(--hr-line); background: transparent; color: var(--hr-text-2);
+  border-radius: 999px; padding: 4px 10px; font-size: .8rem; cursor: pointer;
+}
+.hr-chip:hover { background: var(--hr-head); }
+.hr-aj-preview { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hr-aj-preview > div {
+  display: flex; flex-direction: column; gap: 2px; padding: 8px 10px;
+  border: 1px solid var(--hr-line); border-radius: 8px;
+}
+.hr-aj-preview > div.is-cambio { border-color: var(--hr-accent); }
+.hr-aj-preview span { font-size: .75rem; color: var(--hr-muted); text-transform: uppercase; letter-spacing: .02em; }
+.hr-aj-preview strong { font-size: 1rem; }
+.hr-aj-preview small { font-size: .8rem; color: var(--hr-text-2); }
+@media (max-width: 520px) { .hr-aj-preview { grid-template-columns: 1fr; } }
+.hr-btn[hidden] { display: none; }

@@ -215,7 +215,11 @@ function registerHorariosRoutes(app, deps) {
         Motivo: a.Motivo,
         Usuario: a.UsuarioModifica || a.UsuarioRegistro,
         Fecha: a.FechaModifica || a.FechaRegistro,
-        HorarioOriginal: `${(r.HoraEntradaProgramada || '').trim()}-${(r.HoraSalidaProgramada || '').trim()}`
+        HorarioOriginal: `${(r.HoraEntradaProgramada || '').trim()}-${(r.HoraSalidaProgramada || '').trim()}`,
+        // Valores de SIGA antes del ajuste: la ventana "Ajustar día" los usa
+        // para mostrar el antes y el después.
+        MinutosTardeOriginal: Number(r.MinutosTarde) || 0,
+        MinutosSalidaAntesOriginal: Number(r.MinutosSalidaAntes) || 0
       };
 
       // Horario corregido: recalcular tardanza y salida antes
