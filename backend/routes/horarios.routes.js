@@ -114,6 +114,11 @@ function registerHorariosRoutes(app, deps) {
         const permitidas = new Set(acceso.areas.map((a) => a.toUpperCase()));
         data = data.filter((r) => permitidas.has(String(r.AreaERP || '').trim().toUpperCase()));
       }
+      // Opcional: un solo trabajador (para el saldo acumulado de meses anteriores).
+      const soloDni = String(req.query?.dni || '').trim();
+      if (/^\d{6,15}$/.test(soloDni)) {
+        data = data.filter((r) => String(r.DNI || '').trim() === soloDni);
+      }
 
       await aplicarAjustes(data, isoDate(desde), isoDate(hasta));
 

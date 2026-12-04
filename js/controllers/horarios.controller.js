@@ -12,7 +12,8 @@
     porPagina: 10,
     ultimaCarga: null,
     orden: { campo: 'Trabajador', dir: 'asc' },
-    panel: { dni: null, filtro: '' }
+    panel: { dni: null, filtro: '' },
+    saldos: new Map() // saldo anterior por trabajador (desde el corte)
   };
 
   // ---------- utilidades ----------
@@ -617,6 +618,81 @@
     };
   }
 
+  // ---------- saldo acumulado desde el corte ----------
+  // El saldo se arrastra mes a mes desde esta fecha.
+  const CORTE_SALDO = '2026-11-01';
+
+  function diaAnterior(iso) {
+    const [y, m, d] = String(iso).split('-').map(Number);
+    return isoLocal(new Date(y, m - 1, d - 1));
+  }
+
+  // Divide un rango en meses (el servidor acepta hasta 62 dias por consulta).
+  function mesesDelRango(desde, hasta) {
+    const tramos = [];
+    let inicio = desde;
+    while (inicio <= hasta) {
+      const [y, m] = inicio.split('-').map(Number);
+      const finMes = isoLocal(new Date(y, m, 0));
+      const fin = finMes < hasta ? finMes : hasta;
+      tramos.push([inicio, fin]);
+      inicio = isoLocal(new Date(y, m, 1)); // primer dia del mes siguiente
+    }
+    return tramos;
+  }
+
+  function saldoCorto(min) {
+    if (min > 0) return `se le debe ${minutosTexto(min)}`;
+    if (min < 0) return `debe ${minutosTexto(-min)}`;
+    return 'sin saldo';
+  }
+
+  async function cargarSaldoAnterior(dni, desde) {
+    const clave = `${dni}|${desde}`;
+    if (state.saldos.has(clave)) return;
+    const hasta = diaAnterior(desde);
+    state.saldos.set(clave, { estado: 'cargando' });
+    try {
+      const filas = [];
+      for (const [a, b] of mesesDelRango(CORTE_SALDO, hasta)) {
+        const qs = new URLSearchParams({ desde: a, hasta: b, dni });
+        const resp = await fetch(`${API_CONFIG.baseURL}/horarios?${qs}`, { headers: getAuthHeaders(), cache: 'no-store' });
+        const data = await handleResponse(resp);
+        (Array.isArray(data?.data) ? data.data : []).forEach((r) => { if (r.DNI === dni) filas.push(r); });
+      }
+      const s = filas.length ? resumir(filas)[0] : null;
+      state.saldos.set(clave, { estado: 'ok', balance: s ? s.balance : 0, hasta });
+    } catch (error) {
+      state.saldos.set(clave, { estado: 'error', mensaje: error?.message || 'No se pudo calcular' });
+    }
+    if (state.panel.dni === dni && $('hrDesde').value === desde && $('hrAcumulado')) {
+      $('hrAcumulado').outerHTML = acumuladoHtml(dni, desde, state.panel.balance);
+    }
+  }
+
+  // Saldo anterior (desde el corte) + saldo del periodo = saldo acumulado.
+  function acumuladoHtml(dni, desde, balancePeriodo) {
+    if (!desde || desde <= CORTE_SALDO) return '';
+    const info = state.saldos.get(`${dni}|${desde}`);
+    const corte = fechaPartes(CORTE_SALDO).corta;
+    if (!info || info.estado === 'cargando') {
+      return `<div class="hr-acum" id="hrAcumulado"><span class="hr-sub"><i class="fa-solid fa-spinner fa-spin"></i> Calculando el saldo desde el ${corte}…</span></div>`;
+    }
+    if (info.estado === 'error') {
+      return `<div class="hr-acum" id="hrAcumulado"><span class="hr-sub hr-txt-warn">No se pudo calcular el saldo anterior: ${esc(info.mensaje)}</span></div>`;
+    }
+    const total = info.balance + balancePeriodo;
+    const tono = total > 0 ? 'is-ok' : total < 0 ? 'is-bad' : '';
+    return `
+      <div class="hr-acum" id="hrAcumulado">
+        <div><small>Saldo anterior (${corte} – ${fechaPartes(info.hasta).corta})</small><b>${esc(saldoCorto(info.balance))}</b></div>
+        <span class="hr-acum__op" aria-hidden="true">+</span>
+        <div><small>Este periodo</small><b>${esc(saldoCorto(balancePeriodo))}</b></div>
+        <span class="hr-acum__op" aria-hidden="true">=</span>
+        <div class="hr-acum__total ${tono}"><small>Saldo acumulado al ${fechaPartes($('hrHasta').value).corta}</small><b>${esc(saldoCorto(total))}</b></div>
+      </div>`;
+  }
+
   // Un solo recuadro: quien debe a quien y como se llego a ese numero.
   function consolidadoHtml(s) {
     const enContra = s.debeTarde + s.debeSalidas + s.debeCompensa;
@@ -1208,6 +1284,7 @@
       });
       await handleResponse(response);
       cerrarAjuste();
+      state.saldos.clear();
       await cargar(true);
     } catch (error) {
       errorAjuste(error?.message || 'No se pudo guardar el ajuste.');
@@ -1227,6 +1304,7 @@
       });
       await handleResponse(response);
       cerrarAjuste();
+      state.saldos.clear();
       await cargar(true);
     } catch (error) {
       errorAjuste(error?.message || 'No se pudo quitar el ajuste.');
@@ -1248,7 +1326,9 @@
     const d = fechaPartes($('hrDesde').value);
     const h = fechaPartes($('hrHasta').value);
     $('hrDrawerPeriodo').textContent = `Periodo del ${d.corta} al ${h.corta}`;
-    $('hrDrawerStats').innerHTML = consolidadoHtml(s);
+    state.panel.balance = s.balance;
+    $('hrDrawerStats').innerHTML = consolidadoHtml(s) + acumuladoHtml(dni, $('hrDesde').value, s.balance);
+    if ($('hrDesde').value > CORTE_SALDO) cargarSaldoAnterior(dni, $('hrDesde').value);
     const calculos = dias.map((r) => ({ fecha: fechaPartes(r.Fecha).corta, comp: compensacionDia(r) }))
       .filter(({ comp }) => comp.tramos.length);
     $('hrDrawerCompensacion').hidden = !calculos.length;
@@ -1395,6 +1475,7 @@
 
     state.cargando = true;
     if (!silencioso) {
+      state.saldos.clear();
       state.pagina = 1;
       $('btnHrActualizar').disabled = true;
       mostrarMensaje('<i class="fa-solid fa-spinner fa-spin"></i>Cargando horarios…');

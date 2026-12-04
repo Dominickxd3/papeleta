@@ -632,3 +632,17 @@ body.dark .hr-modal {
 .hr-notas li::before { content: ''; position: absolute; left: 2px; top: .5em; width: 7px; height: 7px; border-radius: 50%; background: var(--hr-ok, #16a34a); }
 .hr-notas li.is-warn { color: var(--hr-warn); font-weight: 600; }
 .hr-notas li.is-warn::before { background: var(--hr-warn); }
+
+/* Saldo acumulado desde el corte (01/11/2026) */
+.hr-acum {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; padding: 10px 14px;
+  border: 1px dashed var(--hr-line); border-radius: 10px;
+}
+.hr-acum > div { display: flex; flex-direction: column; min-width: 0; }
+.hr-acum small { color: var(--hr-muted); font-size: .76rem; }
+.hr-acum b { font-size: .98rem; }
+.hr-acum__op { color: var(--hr-muted); font-weight: 700; }
+.hr-acum__total { margin-left: auto; padding: 6px 12px; border-radius: 8px; background: var(--hr-head); }
+.hr-acum__total.is-ok b { color: var(--hr-ok); }
+.hr-acum__total.is-bad b { color: var(--hr-bad); }
+@media (max-width: 640px) { .hr-acum__op { display: none; } .hr-acum__total { margin-left: 0; } }
