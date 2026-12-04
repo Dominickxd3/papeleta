@@ -416,10 +416,12 @@
     const rep = b.repetidas && b.repetidas.length
       ? `<div class="hr-sub">${plural(b.repetidas.length, 'marca repetida', 'marcas repetidas')}</div>` : '';
     if (b.estado === 'porOrden') {
-      return `<div${titulo}><strong>${minutosTexto(b.minutosBreak)}</strong><div class="hr-sub">${esc(b.salidaBreak)} – ${esc(b.retornoBreak)}</div>${rep}</div>`;
+      const exceso = b.excesoBreak ? `<div class="hr-sub hr-txt-warn">${minutosTexto(b.excesoBreak)} más de 1 h</div>` : '';
+      return `<div${titulo}><strong>${minutosTexto(b.minutosBreak)}</strong><div class="hr-sub">${esc(b.salidaBreak)} – ${esc(b.retornoBreak)}</div>${exceso}${rep}</div>`;
     }
     if (b.estado === 'sinRetorno') {
-      return `<div${titulo}><strong>Salida ${esc(b.salidaBreak)}</strong><div class="hr-sub hr-txt-warn">Sin registro de regreso</div>${rep}</div>`;
+      const estimado = b.retornoEstimado ? `<div class="hr-sub">Regreso estimado ${esc(b.retornoEstimado)} (1 h)</div>` : '';
+      return `<div${titulo}><strong>Salida ${esc(b.salidaBreak)}</strong><div class="hr-sub hr-txt-warn">Sin registro de regreso</div>${estimado}${rep}</div>`;
     }
     if (b.estado === 'revisar' && b.salidaBreak && b.retornoBreak) {
       return `<div${titulo}><strong>${minutosTexto(b.minutosBreak)}</strong><div class="hr-sub">${esc(b.salidaBreak)} – ${esc(b.retornoBreak)}</div><div class="hr-sub hr-txt-warn">Por revisar</div></div>`;
@@ -1070,9 +1072,11 @@
       const sal = hora(r.HoraSalidaProgramada);
       const breakInfo = HorariosMarcaciones.analizar(r);
       const breakTexto = breakInfo.estado === 'porOrden'
-        ? esc(breakInfo.salidaBreak + ' – ' + breakInfo.retornoBreak + ' · ' + minutosTexto(breakInfo.minutosBreak))
+        ? esc(breakInfo.salidaBreak + ' – ' + breakInfo.retornoBreak + ' · ' + minutosTexto(breakInfo.minutosBreak)) +
+          (breakInfo.excesoBreak ? ' <span class="hr-sub hr-txt-warn">· ' + minutosTexto(breakInfo.excesoBreak) + ' más de 1 h</span>' : '')
         : breakInfo.estado === 'sinRetorno'
-          ? '<span title="' + esc(breakInfo.motivo) + '">Salida ' + esc(breakInfo.salidaBreak) + '</span> <span class="hr-sub hr-txt-warn">· sin regreso</span>'
+          ? '<span title="' + esc(breakInfo.motivo) + '">Salida ' + esc(breakInfo.salidaBreak) + '</span> <span class="hr-sub hr-txt-warn">· sin regreso</span>' +
+            (breakInfo.retornoEstimado ? ' <span class="hr-sub">· estimado ' + esc(breakInfo.retornoEstimado) + '</span>' : '')
           : nota(breakInfo.estado === 'revisar' ? 'Por revisar' : 'Sin registro');
       const estado = requiereRevision(r) ? pill('Por revisar', 'warn') : celdaEstado(r);
       return `

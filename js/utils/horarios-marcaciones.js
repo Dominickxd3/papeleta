@@ -12,6 +12,9 @@
   // Horario habitual en que salen a break (12, 13 o 14 h). Solo se usa para
   // decidir si una marca suelta, sin regreso, es una salida a break.
   const VENTANA_BREAK = { desde: 12 * 60, hasta: 15 * 60, texto: '12:00 a 14:59' };
+  // Duración normal del break.
+  const BREAK_NORMAL_MIN = 60;
+  const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
   function minutos(hora) {
     const match = /^(\d{2}):(\d{2})(?::\d{2})?$/.exec(String(hora || '').trim());
@@ -33,6 +36,24 @@
     return grupos;
   }
 
+  // Marcas antes de la entrada programada son parte de la entrada, y marcas
+  // desde la salida programada son parte de la salida (p. ej. con horario
+  // 07:00 – 16:00, 16:25 y 16:34 son la salida; la salida es 16:34).
+  function fusionarConHorario(grupos, entrada, salida) {
+    const unir = (a, b) => ({ inicio: a.inicio, fin: b.fin, marcas: a.marcas.concat(b.marcas), idx: a.idx.concat(b.idx) });
+    if (salida !== null) {
+      while (grupos.length > 1 && grupos[grupos.length - 2].inicio >= salida) {
+        const b = grupos.pop(); grupos.push(unir(grupos.pop(), b));
+      }
+    }
+    if (entrada !== null) {
+      while (grupos.length > 1 && grupos[1].fin <= entrada) {
+        const a = grupos.shift(); grupos[0] = unir(a, grupos[0]);
+      }
+    }
+    return grupos;
+  }
+
   // Regla de un solo break por jornada, para 3 a 8 marcas:
   //   entrada = primera marca, salida = última marca;
   //   break   = desde la primera hasta la última marca intermedia (se suma
@@ -43,7 +64,7 @@
     const presentes = marcas.filter(Boolean);
     const cantidad = Number(fila.CantidadMarcas) || 0;
     const resultado = { marcas: presentes, cantidad, salidaBreak: '', retornoBreak: '', minutosBreak: null,
-      repetidas: [], ...jornada(fila, presentes, cantidad) };
+      repetidas: [], retornoEstimado: '', excesoBreak: 0, ...jornada(fila, presentes, cantidad) };
     const revisar = (motivo, extra) => ({ ...resultado, ...extra, estado: 'revisar', motivo });
     if (!cantidad && !presentes.length) return { ...resultado, estado: 'sinRegistro', motivo: 'Sin marcaciones' };
     if (cantidad !== presentes.length) return revisar('No se dispone de todas las marcas del día');
@@ -56,7 +77,7 @@
       return revisar('Las marcas no forman una secuencia horaria válida');
     }
 
-    const grupos = agrupar(presentes, tiempos);
+    const grupos = fusionarConHorario(agrupar(presentes, tiempos), entrada, salida);
     // Se usan la entrada (primera), la salida (última), la salida a break
     // (primera intermedia) y el retorno (última intermedia). Toda otra marca
     // es una repetición: no cambia nada y se conserva en el historial.
@@ -70,10 +91,18 @@
     }
     // Una sola marca de break, sin pareja: se muestra como salida a break sin
     // retorno. La duración queda pendiente.
+    // Si siguió trabajando, el regreso se estima a la hora normal de break.
+    // Si se retiró antes de cumplirse la hora, no se estima regreso.
     const soloSalida = (i) => {
       const repetidas = repetidasSin(0, i, ultimaIdx);
-      return { ...resultado, repetidas, salidaBreak: presentes[i], estado: 'sinRetorno',
-        motivo: `Solo tiene registro de salida a break (${presentes[i]}), sin registro de regreso. La duración queda pendiente.${notaDe(repetidas)}` };
+      const estimado = tiempos[i] + BREAK_NORMAL_MIN;
+      const siguio = tiempos[ultimaIdx] > estimado;
+      const retornoEstimado = siguio ? hhmm(estimado) : '';
+      const detalle = siguio
+        ? `Se estima el regreso a las ${retornoEstimado} (break de 1 h).`
+        : `Se retiró a las ${presentes[ultimaIdx]} sin registrar regreso.`;
+      return { ...resultado, repetidas, salidaBreak: presentes[i], retornoEstimado, estado: 'sinRetorno',
+        motivo: `Solo tiene registro de salida a break (${presentes[i]}), sin registro de regreso. ${detalle}${notaDe(repetidas)}` };
     };
     const enVentana = (i) => tiempos[i] >= VENTANA_BREAK.desde && tiempos[i] < VENTANA_BREAK.hasta;
 
@@ -105,12 +134,13 @@
     const minutosBreak = ultima.fin - primera.inicio;
     const repetidas = repetidasSin(0, primera.idx[0], ultima.idx[ultima.idx.length - 1], ultimaIdx);
     const nota = notaDe(repetidas);
-    const datos = { repetidas, salidaBreak, retornoBreak, minutosBreak };
+    const excesoBreak = Math.max(0, minutosBreak - BREAK_NORMAL_MIN);
+    const datos = { repetidas, salidaBreak, retornoBreak, minutosBreak, excesoBreak };
     if (minutosBreak > BREAK_MAXIMO_MIN) {
       return revisar(`Break de ${salidaBreak} a ${retornoBreak} supera ${BREAK_MAXIMO_MIN / 60} h: revisar las marcas.${nota}`, datos);
     }
     return { ...resultado, ...datos, estado: 'porOrden',
-      motivo: `Break por orden de marcas: de ${salidaBreak} a ${retornoBreak}.${nota}` };
+      motivo: `Break por orden de marcas: de ${salidaBreak} a ${retornoBreak}${excesoBreak ? ` (${excesoBreak} min más de 1 h)` : ''}.${nota}` };
   }
 
   function jornada(fila, marcas, cantidad) {
