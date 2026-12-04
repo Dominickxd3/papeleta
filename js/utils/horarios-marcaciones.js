@@ -4,7 +4,11 @@
   else root.HorariosMarcaciones = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
-  const TOLERANCIA_CIERRE_MIN = 5;
+  // Marcas a esta distancia o menos de la anterior se toman como repetición
+  // (el colaborador marcó dos veces por error).
+  const TOLERANCIA_REPETIDA_MIN = 5;
+  // Un break más largo que esto se muestra, pero queda Por revisar.
+  const BREAK_MAXIMO_MIN = 120;
 
   function minutos(hora) {
     const match = /^(\d{2}):(\d{2})(?::\d{2})?$/.exec(String(hora || '').trim());
@@ -12,37 +16,82 @@
     return Number(match[1]) * 60 + Number(match[2]);
   }
 
+  // Agrupa marcas consecutivas separadas por TOLERANCIA_REPETIDA_MIN o menos.
+  function agrupar(marcas, tiempos) {
+    const grupos = [];
+    tiempos.forEach((t, i) => {
+      const actual = grupos[grupos.length - 1];
+      if (actual && t - actual.fin <= TOLERANCIA_REPETIDA_MIN) {
+        actual.fin = t; actual.marcas.push(marcas[i]); actual.idx.push(i);
+      } else {
+        grupos.push({ inicio: t, fin: t, marcas: [marcas[i]], idx: [i] });
+      }
+    });
+    return grupos;
+  }
+
+  // Regla de un solo break por jornada, para 3 a 8 marcas:
+  //   entrada = primera marca, salida = última marca;
+  //   break   = desde la primera hasta la última marca intermedia (se suma
+  //             todo el intervalo). Las marcas repetidas no cambian la
+  //             entrada, el break ni la salida; se conservan en el historial.
   function analizar(fila) {
     const marcas = Array.from({ length: 8 }, (_, i) => String(fila[`Marca${i + 1}`] || '').trim());
     const presentes = marcas.filter(Boolean);
     const cantidad = Number(fila.CantidadMarcas) || 0;
     const resultado = { marcas: presentes, cantidad, salidaBreak: '', retornoBreak: '', minutosBreak: null,
-      ...jornada(fila, presentes, cantidad) };
-    const revisar = (motivo) => ({ ...resultado, estado: 'revisar', motivo });
+      repetidas: [], ...jornada(fila, presentes, cantidad) };
+    const revisar = (motivo, extra) => ({ ...resultado, ...extra, estado: 'revisar', motivo });
     if (!cantidad && !presentes.length) return { ...resultado, estado: 'sinRegistro', motivo: 'Sin marcaciones' };
     if (cantidad !== presentes.length) return revisar('No se dispone de todas las marcas del día');
-    if (cantidad <= 2) return { ...resultado, estado: 'sinRegistro', motivo: 'No hay dos marcas intermedias para identificar el break' };
+    if (cantidad <= 2) return { ...resultado, estado: 'sinRegistro', motivo: 'No hay marcas intermedias para identificar el break' };
     const entrada = minutos(fila.HoraEntradaProgramada);
     const salida = minutos(fila.HoraSalidaProgramada);
-    // Dos marcas de cierre casi simultáneas no ocultan un break completo.
-    // Las horas originales se conservan y la última sigue siendo la salida.
-    const cierre = minutos(marcas[3]);
-    const ultima = minutos(marcas[4]);
-    const cierreRepetido = cantidad === 5 && entrada !== null && salida !== null &&
-      cierre !== null && ultima !== null && ultima >= cierre && ultima - cierre <= TOLERANCIA_CIERRE_MIN &&
-      Math.abs(cierre - salida) <= TOLERANCIA_CIERRE_MIN && Math.abs(ultima - salida) <= TOLERANCIA_CIERRE_MIN;
-    if (cantidad !== 4 && !cierreRepetido) return revisar('Faltan o sobran marcas para la secuencia de cuatro marcaciones');
     if (entrada !== null && salida !== null && salida <= entrada) return revisar('Turno que cruza medianoche: revisar las marcas');
-    const tiempos = marcas.slice(0, 4).map(minutos);
-    if (tiempos.some((m) => m === null) || tiempos.some((m, i) => i > 0 && m <= tiempos[i - 1])) {
-      return revisar('Las cuatro marcas no forman una secuencia horaria válida');
+    const tiempos = presentes.map(minutos);
+    if (tiempos.some((m) => m === null) || tiempos.some((m, i) => i > 0 && m < tiempos[i - 1])) {
+      return revisar('Las marcas no forman una secuencia horaria válida');
     }
+
+    const grupos = agrupar(presentes, tiempos);
+    // Se usan la entrada (primera), la salida (última), la salida a break
+    // (primera intermedia) y el retorno (última intermedia). Toda otra marca
+    // es una repetición: no cambia nada y se conserva en el historial.
+    const repetidasSin = (...usadas) => presentes.filter((_, i) => !usadas.includes(i));
+    const notaDe = (rep) => rep.length
+      ? ` ${rep.length === 1 ? 'Una marca repetida se conserva' : `${rep.length} marcas repetidas se conservan`} en el historial.`
+      : '';
+    const ultimaIdx = presentes.length - 1;
+    if (grupos.length === 1) {
+      return revisar('Todas las marcas son casi a la misma hora: revisar entrada y salida', { repetidas: repetidasSin(0, ultimaIdx) });
+    }
+    const intermedias = grupos.slice(1, -1);
+    if (!intermedias.length) {
+      const repetidas = repetidasSin(0, ultimaIdx);
+      return { ...resultado, repetidas, estado: 'sinRegistro',
+        motivo: `Sin marcas de break: las marcas extra son repeticiones de la entrada o la salida.${notaDe(repetidas)}` };
+    }
+
     // SIGA devuelve horas, no un evento confirmado de break. La atribución es
-    // por orden y se muestra como tal; no cambia saldos ni descuentos.
-    return { ...resultado, estado: 'porOrden', motivo: cierreRepetido
-      ? 'Break identificado por orden. Las dos marcas cercanas al cierre se conservan en el historial.'
-      : 'Interpretado por orden: entrada, salida a break, retorno de break y salida',
-      salidaBreak: marcas[1], retornoBreak: marcas[2], minutosBreak: tiempos[2] - tiempos[1] };
+    // por orden y se muestra como tal.
+    const primera = intermedias[0];
+    const ultima = intermedias[intermedias.length - 1];
+    const salidaBreak = primera.marcas[0];
+    if (intermedias.length === 1) {
+      const repetidas = repetidasSin(0, primera.idx[0], ultimaIdx);
+      return { ...resultado, repetidas, salidaBreak, estado: 'sinRetorno',
+        motivo: `Salida a break ${salidaBreak}, retorno sin registrar. La duración queda pendiente.${notaDe(repetidas)}` };
+    }
+    const retornoBreak = ultima.marcas[ultima.marcas.length - 1];
+    const minutosBreak = ultima.fin - primera.inicio;
+    const repetidas = repetidasSin(0, primera.idx[0], ultima.idx[ultima.idx.length - 1], ultimaIdx);
+    const nota = notaDe(repetidas);
+    const datos = { repetidas, salidaBreak, retornoBreak, minutosBreak };
+    if (minutosBreak > BREAK_MAXIMO_MIN) {
+      return revisar(`Break de ${salidaBreak} a ${retornoBreak} supera ${BREAK_MAXIMO_MIN / 60} h: revisar las marcas.${nota}`, datos);
+    }
+    return { ...resultado, ...datos, estado: 'porOrden',
+      motivo: `Break por orden de marcas: de ${salidaBreak} a ${retornoBreak}.${nota}` };
   }
 
   function jornada(fila, marcas, cantidad) {

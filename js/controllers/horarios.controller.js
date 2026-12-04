@@ -338,7 +338,10 @@
     const resto = b.cantidad > b.marcas.length ? `<div class="hr-sub">Se muestran ${b.marcas.length} de ${b.cantidad} marcas</div>` : '';
     const motivo = b.cantidad === 1 ? b.jornadaMotivo : b.estado === 'revisar' ? b.motivo : '';
     const aviso = motivo ? `<div class="hr-sub hr-txt-warn">${esc(motivo)}</div>` : '';
-    return `<span title="${marcasTitulo(r)}">${b.marcas.map(esc).join(' · ')}</span>${resto}${aviso}`;
+    const repetidas = b.repetidas && b.repetidas.length
+      ? `<div class="hr-sub">Repetidas: ${b.repetidas.map(esc).join(', ')} (no cambian la entrada, el break ni la salida)</div>` : '';
+    const sinRetorno = b.estado === 'sinRetorno' ? `<div class="hr-sub hr-txt-warn">${esc(b.motivo)}</div>` : '';
+    return `<span title="${marcasTitulo(r)}">${b.marcas.map(esc).join(' · ')}</span>${resto}${repetidas}${sinRetorno}${aviso}`;
   }
 
   function celdaEntrada(r) {
@@ -400,10 +403,28 @@
         <td data-label="Fecha"><div class="hr-strong">${f.corta}</div><div class="hr-sub">${f.dia}</div></td>
         <td data-label="Trabajador">${celdaTrabajador(r.Trabajador, `${esc(r.DNI)} · ${esc(tipoTitulo(r.Cargo))}`)}</td>
         <td data-label="Jornada"><div><div class="hr-jornada-marca"><span class="hr-sub">Marcado</span> ${jornada}</div><div class="hr-sub">${entrada || salida ? 'Programado: ' : ''}${horario}</div>${feriado}</div></td>
-        <td data-label="Break">${marcas.estado === 'porOrden' ? `<div><strong>${minutosTexto(marcas.minutosBreak)}</strong><div class="hr-sub">${esc(marcas.salidaBreak)} – ${esc(marcas.retornoBreak)}</div></div>` : nota('—')}</td>
+        <td data-label="Break">${celdaBreak(marcas)}</td>
         <td data-label="Estado"><div>${estado}${novedades ? `<div class="hr-sub">${novedades}</div>` : ''}</div></td>
         <td data-label="Historial"><button type="button" class="hr-btn hr-btn--sm" aria-label="Ver historial de ${esc(r.Trabajador)}">Ver historial</button></td>
       </tr>`;
+  }
+
+  // Un solo break por jornada: total sumado de la primera a la última marca
+  // intermedia. Las marcas repetidas se indican, pero no cambian el total.
+  function celdaBreak(b) {
+    const titulo = b.motivo ? ` title="${esc(b.motivo)}"` : '';
+    const rep = b.repetidas && b.repetidas.length
+      ? `<div class="hr-sub">${plural(b.repetidas.length, 'marca repetida', 'marcas repetidas')}</div>` : '';
+    if (b.estado === 'porOrden') {
+      return `<div${titulo}><strong>${minutosTexto(b.minutosBreak)}</strong><div class="hr-sub">${esc(b.salidaBreak)} – ${esc(b.retornoBreak)}</div>${rep}</div>`;
+    }
+    if (b.estado === 'sinRetorno') {
+      return `<div${titulo}><strong>Desde ${esc(b.salidaBreak)}</strong><div class="hr-sub hr-txt-warn">Retorno sin registrar</div>${rep}</div>`;
+    }
+    if (b.estado === 'revisar' && b.salidaBreak && b.retornoBreak) {
+      return `<div${titulo}><strong>${minutosTexto(b.minutosBreak)}</strong><div class="hr-sub">${esc(b.salidaBreak)} – ${esc(b.retornoBreak)}</div><div class="hr-sub hr-txt-warn">Por revisar</div></div>`;
+    }
+    return `<span${titulo}>${nota(b.estado === 'revisar' ? 'Por revisar' : 'Sin registro')}</span>`;
   }
 
   function requiereRevision(r) {
@@ -794,7 +815,7 @@
           breakSalida: b.salidaBreak,
           breakRetorno: b.retornoBreak,
           breakMinutos: b.minutosBreak,
-          breakEstado: b.estado === 'porOrden' ? 'Por orden de marcas' : b.motivo,
+          breakEstado: b.motivo,
           jornadaControl: b.jornadaMotivo,
           sal: b.salidaJornada,
           marcas: marcas.join(', '),
@@ -1045,7 +1066,9 @@
       const breakInfo = HorariosMarcaciones.analizar(r);
       const breakTexto = breakInfo.estado === 'porOrden'
         ? esc(breakInfo.salidaBreak + ' – ' + breakInfo.retornoBreak + ' · ' + minutosTexto(breakInfo.minutosBreak))
-        : nota(breakInfo.estado === 'revisar' ? 'Por revisar' : 'Sin registro');
+        : breakInfo.estado === 'sinRetorno'
+          ? esc('Desde ' + breakInfo.salidaBreak) + ' ' + nota('· retorno sin registrar')
+          : nota(breakInfo.estado === 'revisar' ? 'Por revisar' : 'Sin registro');
       const estado = requiereRevision(r) ? pill('Por revisar', 'warn') : celdaEstado(r);
       return `
         <details class="hr-dia" data-fecha="${esc(r.Fecha)}" ${abiertos.has(r.Fecha) ? 'open' : ''}>
