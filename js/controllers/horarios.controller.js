@@ -662,8 +662,9 @@
     else if (esSinMarca(r)) avisos.push('Sin marcaciones');
     if (comp.breakPorRevisar) {
       const b = HorariosMarcaciones.analizar(r);
+      // El detalle del break ya se explica en "Marcas del día".
       avisos.push(b.estado === 'sinRetorno'
-        ? 'Solo tiene registro de salida a break (' + b.salidaBreak + '), sin registro de regreso. El descuento del break está pendiente.'
+        ? 'Descuento del break pendiente: falta el regreso.'
         : 'Break por revisar. El descuento está pendiente.');
     }
     const notas = ev.notas.map((n) => ({ ...n }));
@@ -672,23 +673,33 @@
       const fin = t.r !== null ? hhmm(t.r) : 'fin de turno';
       notas.push({ok: true, txt: (t.tipo || 'Permiso') + ' de ' + hhmm(t.s) + ' a ' + fin + ' · Sin descuento'});
     });
-    const referencia = tienePapeleta(r)
-      ? 'Papeleta ' + (r.NumeroPapeleta ? 'N° ' + r.NumeroPapeleta : '') : 'Cómo se calculó';
-    const datos = tienePapeleta(r)
-      ? '<p><strong>' + esc(tipoOracion(r.TipoPermiso || 'Permiso')) + '</strong> · ' + esc(r.HorarioPermiso || '') +
-        (r.MotivoPermiso ? '<br>' + esc(tipoOracion(r.MotivoPermiso)) : '') + '</p>' : '';
-    const lista = notas.length ? '<ul>' + notas.map((n) =>
-      '<li' + (n.ok ? '' : ' class="hr-txt-warn"') + '>' + esc(n.txt) + '</li>').join('') + '</ul>' : '';
-    const pdfs = tienePapeleta(r) && r.NumeroPapeleta
-      ? '<div class="hr-papeleta-pdf">' + String(r.NumeroPapeleta).split('/').map((n) => n.trim()).filter(Boolean)
-        .map((n) => '<button type="button" class="hr-btn hr-btn--sm" data-pdf="' + esc(r.DNI) + '|' + esc(r.Fecha) + '|' + esc(n) + '">' +
-          '<i class="fa-regular fa-file-pdf" aria-hidden="true"></i> Ver papeleta N° ' + esc(n) + '</button>').join('') + '</div>'
-      : '';
-    const detalle = datos || lista ? '<details class="hr-impacto__fuente"><summary>' + esc(referencia) + '</summary>' + datos + lista + '</details>' : '';
-    return (resumen ? '<dl class="hr-impacto">' + resumen + '</dl>' : '') +
+    const lista = notas.length ? '<ul class="hr-notas">' + notas.map((n) =>
+      '<li class="' + (n.ok ? 'is-ok' : 'is-warn') + '">' + esc(n.txt) + '</li>').join('') + '</ul>' : '';
+    const impacto = (resumen ? '<dl class="hr-impacto">' + resumen + '</dl>' : '') +
       (avisos.length ? '<p class="hr-impacto__aviso">' + avisos.map(esc).join(' · ') + '</p>' : '') +
       (!resumen && !avisos.length ? '<p class="hr-impacto__aviso">Sin impacto en horas</p>' : '') +
-      pdfs + detalle + (r.Ajuste ? notaAjuste(r.Ajuste) : '');
+      (!tienePapeleta(r) ? lista : '') + (r.Ajuste ? notaAjuste(r.Ajuste) : '');
+    return { impacto, papeleta: tienePapeleta(r) ? tarjetaPapeleta(r, lista) : '' };
+  }
+
+  // Papeleta del dia en un solo bloque: numero, tipo, horario, motivo,
+  // como se cumplio y el enlace a su PDF.
+  function tarjetaPapeleta(r, lista) {
+    const numeros = String(r.NumeroPapeleta || '').split('/').map((n) => n.trim()).filter(Boolean);
+    const pdfs = numeros.map((n) =>
+      '<button type="button" class="hr-btn hr-btn--sm" data-pdf="' + esc(r.DNI) + '|' + esc(r.Fecha) + '|' + esc(n) + '" title="Ver el PDF de la papeleta N° ' + esc(n) + '">' +
+      '<i class="fa-regular fa-file-pdf" aria-hidden="true"></i> ' + (numeros.length > 1 ? 'PDF N° ' + esc(n) : 'Ver PDF') + '</button>').join('');
+    const titulo = (numeros.length > 1 ? 'Papeletas N° ' : 'Papeleta N° ') + esc(numeros.join(' / ') || '—');
+    const detalle = [tipoOracion(r.TipoPermiso || 'Permiso'), r.HorarioPermiso].filter(Boolean).map(esc).join(' · ');
+    return '<section class="hr-pap">' +
+      '<header class="hr-pap__head">' +
+        '<i class="fa-regular fa-file-lines" aria-hidden="true"></i>' +
+        '<div class="hr-pap__titulo"><strong>' + titulo + '</strong><span>' + detalle + '</span></div>' +
+        '<div class="hr-pap__acciones">' + pdfs + '</div>' +
+      '</header>' +
+      (r.MotivoPermiso ? '<p class="hr-pap__motivo">' + esc(tipoOracion(r.MotivoPermiso)) + '</p>' : '') +
+      lista +
+    '</section>';
   }
 
   // ---------- PDF de la papeleta ----------
@@ -1263,6 +1274,7 @@
             (breakInfo.retornoEstimado ? ' <span class="hr-sub">· estimado ' + esc(breakInfo.retornoEstimado) + '</span>' : '')
           : nota(breakInfo.estado === 'revisar' ? 'Por revisar' : 'Sin registro');
       const estado = requiereRevision(r) ? pill('Por revisar', 'warn') : celdaEstado(r);
+      const dia = detalleDia(r);
       return `
         <details class="hr-dia" data-fecha="${esc(r.Fecha)}" ${abiertos.has(r.Fecha) ? 'open' : ''}>
           <summary class="hr-dia__resumen">
@@ -1275,8 +1287,11 @@
           <div class="hr-dia__detalle">
             <div><strong>Horario programado</strong><div>${ent || sal ? esc(ent + ' – ' + sal) : 'Sin horario'}</div></div>
             <div><strong>Marcas del día</strong><div>${celdaMarcas(r)}</div></div>
-            <div class="hr-dia__novedades"><strong>Impacto en horas</strong><div>${detalleDia(r)}</div></div>
-            ${state.puedeAjustar ? `<div><button type="button" class="hr-btn hr-btn--sm" data-ajustar="${esc(r.DNI)}|${esc(r.Fecha)}">${r.Ajuste ? 'Editar ajuste' : 'Ajustar día'}</button></div>` : ''}
+            <div class="hr-dia__novedades">
+              <div class="hr-dia__titulo"><strong>Impacto en horas</strong>${state.puedeAjustar ? `<button type="button" class="hr-btn hr-btn--sm" data-ajustar="${esc(r.DNI)}|${esc(r.Fecha)}"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${r.Ajuste ? 'Editar ajuste' : 'Ajustar día'}</button>` : ''}</div>
+              <div>${dia.impacto}</div>
+            </div>
+            ${dia.papeleta ? `<div class="hr-dia__papeleta">${dia.papeleta}</div>` : ''}
           </div>
         </details>`;
     }).join('') : '<p class="hr-empty">No hay días con este filtro.</p>';

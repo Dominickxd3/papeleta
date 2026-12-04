@@ -613,3 +613,22 @@ body.dark .hr-modal {
 .hr-aj-preview small { font-size: .8rem; color: var(--hr-text-2); }
 @media (max-width: 520px) { .hr-aj-preview { grid-template-columns: 1fr; } }
 .hr-btn[hidden] { display: none; }
+
+/* Detalle del dia: titulo con accion y papeleta en un solo bloque */
+.hr-dia__titulo { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hr-dia__titulo .hr-btn i { margin-right: 4px; font-size: .75rem; }
+.hr-dia__papeleta { grid-column: 1 / -1; }
+.hr-pap { border: 1px solid var(--hr-line); border-radius: 10px; padding: 10px 12px; background: var(--hr-head); }
+.hr-pap__head { display: flex; align-items: center; gap: 10px; }
+.hr-pap__head > i { color: var(--hr-accent); font-size: 1.1rem; }
+.hr-pap__titulo { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.hr-pap__titulo span { color: var(--hr-text-2); font-size: .85rem; }
+.hr-pap__acciones { display: flex; flex-wrap: wrap; gap: 6px; }
+.hr-pap__acciones .hr-btn i { margin-right: 4px; }
+.hr-pap__motivo { margin: 6px 0 0 30px; color: var(--hr-text-2); font-size: .88rem; }
+.hr-notas { list-style: none; margin: 6px 0 0; padding: 0 0 0 30px; display: flex; flex-direction: column; gap: 2px; font-size: .86rem; }
+.hr-dia__novedades .hr-notas { padding-left: 0; }
+.hr-notas li { position: relative; padding-left: 16px; }
+.hr-notas li::before { content: ''; position: absolute; left: 2px; top: .5em; width: 7px; height: 7px; border-radius: 50%; background: var(--hr-ok, #16a34a); }
+.hr-notas li.is-warn { color: var(--hr-warn); font-weight: 600; }
+.hr-notas li.is-warn::before { background: var(--hr-warn); }
