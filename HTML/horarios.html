@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="../css/base/reset.css">
   <link rel="stylesheet" href="../css/layout/sidebar.css">
   <link rel="stylesheet" href="../css/layout/topbar.css">
-  <link rel="stylesheet" href="../css/pages/horarios.page.css">
+  <link rel="stylesheet" href="../css/pages/horarios.page.css?v=20261204-impacto1">
 </head>
 <body>
   <script>
@@ -168,6 +168,7 @@
             <option value="">Todos los días</option>
             <option value="tarde">Con tardanza</option>
             <option value="sinmarca">Sin marcas</option>
+            <option value="revisar">Por revisar</option>
             <option value="papeleta">Con papeleta</option>
             <option value="salida">Salida antes de hora</option>
             <option value="extra">Con tiempo extra</option>
@@ -188,17 +189,16 @@
             <tr>
               <th>Fecha</th>
               <th>Trabajador</th>
-              <th class="center">Horario</th>
-              <th class="center">Entrada</th>
-              <th class="center">Salida</th>
+              <th>Jornada</th>
+              <th>Break</th>
               <th>Estado</th>
-              <th class="center">Tardanza</th>
-              <th>Papeleta / permiso</th>
+              <th>Historial</th>
             </tr>
           </thead>
           <tbody></tbody>
         </table>
       </div>
+
 
       <div class="hr-card" id="hrCardResumen" hidden>
         <table class="hr-table hr-table--resumen" id="hrTablaResumen">
@@ -250,29 +250,23 @@
     </header>
     <p class="hr-drawer__periodo" id="hrDrawerPeriodo"></p>
     <div class="hr-drawer__stats" id="hrDrawerStats"></div>
-    <div class="hr-chips" id="hrDrawerFiltros" role="group" aria-label="Filtrar días">
-      <button type="button" class="hr-chip active" data-f="" data-label="Todos">Todos</button>
-      <button type="button" class="hr-chip" data-f="tarde" data-label="Tardanzas">Tardanzas</button>
-      <button type="button" class="hr-chip" data-f="sinmarca" data-label="Sin marcas">Sin marcas</button>
-      <button type="button" class="hr-chip" data-f="salida" data-label="Salidas antes">Salidas antes</button>
-      <button type="button" class="hr-chip" data-f="extra" data-label="Tiempo extra">Tiempo extra</button>
-      <button type="button" class="hr-chip" data-f="papeleta" data-label="Papeletas">Papeletas</button>
+    <details class="hr-compensacion" id="hrDrawerCompensacion" hidden>
+      <summary>Ver cálculo de compensación</summary>
+      <ul id="hrDrawerCalculo"></ul>
+    </details>
+    <div class="hr-historial-filtro">
+      <label for="hrDrawerFiltros">Mostrar días</label>
+      <select id="hrDrawerFiltros">
+        <option value="">Todos</option>
+        <option value="revisar">Por revisar</option>
+        <option value="sinmarca">Sin marcas</option>
+        <option value="tarde">Tardanzas</option>
+        <option value="salida">Salidas antes</option>
+        <option value="extra">Tiempo extra</option>
+        <option value="papeleta">Papeletas</option>
+      </select>
     </div>
-    <div class="hr-drawer__body">
-      <table class="hr-table hr-table--drawer">
-        <thead>
-          <tr>
-            <th>Fecha</th>
-            <th class="center">Horario</th>
-            <th class="center">Entrada</th>
-            <th class="center">Salida</th>
-            <th>Detalle</th>
-            <th class="hr-col-action" id="hrDrawerColAccion" hidden></th>
-          </tr>
-        </thead>
-        <tbody id="hrDrawerTabla"></tbody>
-      </table>
-    </div>
+    <div class="hr-drawer__body" id="hrDrawerTabla"></div>
   </aside>
 
   <!-- Ajuste manual de un dia (solo ADMIN / RRHH) -->
@@ -352,7 +346,8 @@
 
   <script src="../js/api/api-client.js"></script>
   <script src="../js/api/auth.api.js"></script>
-  <script src="../js/controllers/horarios.controller.js"></script>
+  <script src="../js/utils/horarios-marcaciones.js?v=20261204-break4"></script>
+  <script src="../js/controllers/horarios.controller.js?v=20261204-todos1"></script>
   <script src="../js/sidebar.js"></script>
 </body>
 </html>

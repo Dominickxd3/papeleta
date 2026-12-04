@@ -89,7 +89,7 @@
   // Vacaciones: registradas en SIGA o en una papeleta con rango de vacaciones.
   // Un dia de vacaciones no cuenta como falta, tardanza, salida ni tiempo extra.
   const esVacaciones = (r) => r.Vacaciones === 'SI';
-  const esTarde = (r) => !esVacaciones(r) && num(r.MinutosTarde) > 0;
+  const esTarde = (r) => !esVacaciones(r) && num(r.CantidadMarcas) > 1 && num(r.MinutosTarde) > 0;
   // Ajuste manual (ADMIN / RRHH): falta justificada no cuenta como "sin marcas".
   const faltaJustificada = (r) => !esVacaciones(r) && r.SinMarcas === 'SI' && !!(r.Ajuste && r.Ajuste.NoContarFalta);
   const esSinMarca = (r) => !esVacaciones(r) && r.SinMarcas === 'SI' && !faltaJustificada(r);
@@ -105,6 +105,7 @@
   function minutosExtra(r) {
     if (esVacaciones(r) || num(r.CantidadMarcas) < 2) return 0;
     if (r.Ajuste && r.Ajuste.NoContarExtra) return 0;
+    if (tienePapeleta(r) && tieneCompensacionHastaFin(r)) return 0;
     const ultima = aMinutos(r.UltimaMarca);
     const salida = aMinutos(r.HoraSalidaProgramada);
     const entrada = aMinutos(r.HoraEntradaProgramada);
@@ -133,21 +134,55 @@
   // vacaciones y otros tipos NO se descuentan (el tiempo queda justificado).
   const esCompensacion = (tipo) => /^compensaci/i.test(String(tipo || '').normalize('NFD').replace(/[̀-ͯ]/g, ''));
 
+  function horarioOriginal(r) {
+    const [entrada, salida] = String(r.Ajuste?.HorarioOriginal || '').split('-').map(aMinutos);
+    return { entrada: entrada ?? null, salida: salida ?? null };
+  }
+
+  function finCompensaConHorarioOriginal(r) {
+    const corregida = aMinutos(r.HoraSalidaProgramada);
+    const { salida } = horarioOriginal(r);
+    return corregida !== null && salida !== null && salida > corregida &&
+      tramosPapeleta(r).some((t) => esCompensacion(t.tipo) && t.s === corregida && (t.r === null || t.r >= salida));
+  }
+
+  function tieneCompensacionHastaFin(r) {
+    const corregida = aMinutos(r.HoraSalidaProgramada);
+    const fin = finCompensaConHorarioOriginal(r) ? horarioOriginal(r).salida : corregida;
+    return fin !== null && tramosPapeleta(r).some((t) =>
+      esCompensacion(t.tipo) && t.s < fin && (t.r === null || t.r >= fin));
+  }
+
   function compensacionDia(r) {
-    const res = { minutos: 0, tramos: [] };
+    const res = { minutos: 0, tramos: [], breakNoUsado: 0, breakPorRevisar: false };
     if (!tienePapeleta(r) || esVacaciones(r)) return res;
     const E = aMinutos(r.HoraEntradaProgramada);
     const S = aMinutos(r.HoraSalidaProgramada);
+    const original = horarioOriginal(r);
+    const marcas = HorariosMarcaciones.analizar(r);
     tramosPapeleta(r).forEach((t) => {
       if (!esCompensacion(t.tipo)) return;
-      const ini = E !== null ? Math.max(t.s, E) : t.s;
-      let fin = t.r !== null ? t.r : S;
+      const salidaOriginal = finCompensaConHorarioOriginal(r) && t.s === S &&
+        (t.r === null || t.r >= original.salida);
+      const limite = salidaOriginal ? original.salida : S;
+      const entrada = salidaOriginal ? original.entrada ?? E : E;
+      const ini = entrada !== null ? Math.max(t.s, entrada) : t.s;
+      let fin = t.r !== null ? t.r : limite;
       if (fin === null) return;
-      if (S !== null) fin = Math.min(fin, S);
-      const min = Math.max(0, fin - ini);
+      if (limite !== null) fin = Math.min(fin, limite);
+      const bruto = Math.max(0, fin - ini);
+      const salidaAnticipada = bruto > 0 && entrada !== null && t.s > entrada &&
+        (t.r === null || (limite !== null && t.r >= limite));
+      const dosMarcasValidas = marcas.cantidad === 2 && marcas.marcas.length === 2 &&
+        aMinutos(marcas.entradaJornada) < aMinutos(marcas.salidaJornada) &&
+        aMinutos(marcas.entradaJornada) !== null && aMinutos(marcas.salidaJornada) !== null;
+      const breakNoUsado = salidaAnticipada && dosMarcasValidas && !res.breakNoUsado ? Math.min(60, bruto) : 0;
+      if (salidaAnticipada && !dosMarcasValidas && marcas.estado !== 'porOrden') res.breakPorRevisar = true;
+      res.breakNoUsado += breakNoUsado;
+      const min = bruto - breakNoUsado;
+      if (bruto) res.tramos.push(`${hhmm(t.s)} a ${t.r !== null ? hhmm(t.r) : 'fin de turno'}`);
       if (min) {
         res.minutos += min;
-        res.tramos.push(`${hhmm(t.s)} a ${t.r !== null ? hhmm(t.r) : 'fin de turno'}`);
       }
     });
     return res;
@@ -159,6 +194,10 @@
     const tarde = esTarde(r) ? num(r.MinutosTarde) : 0;
     const antes = saleAntes(r) ? num(r.MinutosSalidaAntes) : 0;
     const ev = { tarde: tarde, salida: antes, permiso: 0, justificado: 0, notas: [] };
+    if (num(r.CantidadMarcas) === 1) {
+      ev.notas.push({ ok: false, txt: HorariosMarcaciones.analizar(r).jornadaMotivo });
+      return ev;
+    }
     if (!tienePapeleta(r) || esSinMarca(r) || esVacaciones(r)) return ev;
 
     const E = aMinutos(r.HoraEntradaProgramada);
@@ -184,6 +223,11 @@
             : { ok: true, txt: `Tardanza cubierta (permiso hasta ${hhmm(t.r)}, entró ${hhmm(P)})` });
         }
       } else if (finTurno) { // permiso de salida hasta fin de turno
+        if (esCompensacion(t.tipo) && t.s === S && finCompensaConHorarioOriginal(r) &&
+          (t.r === null || t.r >= horarioOriginal(r).salida)) {
+          ev.notas.push({ ok: true, txt: `Permiso desde ${hhmm(t.s)} hasta el fin de la jornada original (${hhmm(horarioOriginal(r).salida)})` });
+          return;
+        }
         if (S !== null && t.s >= S) { // despues del turno: no cubre nada del horario
           ev.notas.push({ ok: false, txt: `Papeleta desde ${hhmm(t.s)}: es después de su salida (${hhmm(S)}), no cubre su horario` });
           return;
@@ -244,6 +288,7 @@
       if (area && r.AreaERP !== area) return false;
       if (filtro === 'tarde' && !esTarde(r)) return false;
       if (filtro === 'sinmarca' && !esSinMarca(r)) return false;
+      if (filtro === 'revisar' && !requiereRevision(r)) return false;
       if (filtro === 'papeleta' && !tienePapeleta(r)) return false;
       if (filtro === 'salida' && !saleAntes(r)) return false;
       if (filtro === 'extra' && !tieneExtra(r)) return false;
@@ -275,57 +320,58 @@
     if (esVacaciones(r)) return pill('Vacaciones', 'vac');
     if (faltaJustificada(r)) return pill('Justificado', 'vac');
     if (esSinMarca(r)) return pill('Sin marcas', 'bad');
-    if (num(r.CantidadMarcas) < 2) return esHoy(r) ? pill('En turno', 'ok') : pill('Sin salida', 'warn');
+    if (num(r.CantidadMarcas) < 2) return pill(estadoTexto(r), 'warn');
     if (saleAntes(r)) return pill('Salió antes', 'warn');
     return pill('Asistió', 'ok');
   }
 
   function marcasTitulo(r) {
-    const marcas = [r.Marca1, r.Marca2, r.Marca3, r.Marca4].map(hora).filter(Boolean);
-    let t = `Marcas del día: ${marcas.join(', ')}${num(r.CantidadMarcas) > 4 ? '…' : ''}`;
+    const marcas = HorariosMarcaciones.analizar(r).marcas;
+    let t = `Marcas del día: ${marcas.join(', ')}${num(r.CantidadMarcas) > marcas.length ? '…' : ''}`;
     if (num(r.MarcasManuales) > 0) t += ' (incluye marcas manuales)';
     return esc(t);
+  }
+
+  function celdaMarcas(r) {
+    const b = HorariosMarcaciones.analizar(r);
+    if (!b.marcas.length) return nota('Sin marcas');
+    const resto = b.cantidad > b.marcas.length ? `<div class="hr-sub">Se muestran ${b.marcas.length} de ${b.cantidad} marcas</div>` : '';
+    const motivo = b.cantidad === 1 ? b.jornadaMotivo : b.estado === 'revisar' ? b.motivo : '';
+    const aviso = motivo ? `<div class="hr-sub hr-txt-warn">${esc(motivo)}</div>` : '';
+    return `<span title="${marcasTitulo(r)}">${b.marcas.map(esc).join(' · ')}</span>${resto}${aviso}`;
   }
 
   function celdaEntrada(r) {
     if (esVacaciones(r) && !num(r.CantidadMarcas)) return nota('Vacaciones');
     if (faltaJustificada(r)) return nota('Justificado');
     if (esSinMarca(r)) return nota('Sin marca');
+    if (num(r.CantidadMarcas) === 1) {
+      const j = HorariosMarcaciones.analizar(r);
+      return j.entradaJornada
+        ? `<span class="hr-time" title="${esc(j.jornadaMotivo)}">${esc(j.entradaJornada)}</span><div class="hr-sub">Entrada probable</div>`
+        : nota(j.jornadaEstado === 'revisar' ? 'Por revisar' : 'Sin marca');
+    }
     const clase = esTarde(r) ? 'late' : (hora(r.HoraEntradaProgramada) ? 'ok' : '');
     return `<span class="hr-time ${clase}" title="${marcasTitulo(r)}">${esc(hora(r.PrimeraMarca || r.Marca1))}</span>`;
   }
 
   function celdaSalida(r) {
-    if (esVacaciones(r) && num(r.CantidadMarcas) < 2) return nota('Vacaciones');
+    if (esVacaciones(r) && !num(r.CantidadMarcas)) return nota('Vacaciones');
     if (faltaJustificada(r)) return nota('Justificado');
     if (esSinMarca(r)) return nota('Sin marca');
-    if (num(r.CantidadMarcas) < 2) return nota(esHoy(r) ? 'Pendiente' : 'Sin marca');
+    if (num(r.CantidadMarcas) === 1) {
+      const j = HorariosMarcaciones.analizar(r);
+      return j.salidaJornada
+        ? `<span class="hr-time" title="${esc(j.jornadaMotivo)}">${esc(j.salidaJornada)}</span><div class="hr-sub">Salida probable</div>`
+        : nota(j.jornadaEstado === 'revisar' ? 'Por revisar' : esHoy(r) ? 'Pendiente' : 'Sin marca');
+    }
+    if (!num(r.CantidadMarcas)) return nota('Sin marca');
     const clase = saleAntes(r) ? 'late' : '';
     const extra = minutosExtra(r);
     const sub = saleAntes(r)
       ? `<div class="hr-sub">${minutosTexto(r.MinutosSalidaAntes)} antes</div>`
       : extra ? `<div class="hr-sub hr-txt-ok">+${minutosTexto(extra)} extra</div>` : '';
     return `<span class="hr-time ${clase}" title="${marcasTitulo(r)}">${esc(hora(r.UltimaMarca))}</span>${sub}`;
-  }
-
-  function celdaTardanza(r) {
-    if (esTarde(r)) return pill(minutosTexto(r.MinutosTarde), 'warn', false);
-    if (esSinMarca(r) || esVacaciones(r)) return nota('No aplica');
-    return nota('Puntual');
-  }
-
-  function celdaPermiso(r) {
-    if (!tienePapeleta(r)) return nota('Sin papeleta');
-    const tipo = r.TipoPermiso ? ` · ${esc(r.TipoPermiso)}` : '';
-    const detalle = [r.HorarioPermiso, tipoOracion(r.MotivoPermiso)].filter(Boolean).map(esc).join(' · ');
-    return `
-      <div class="hr-perm" title="${esc(r.MotivoPermiso || '')}">
-        <i class="fa-regular fa-file-lines" aria-hidden="true"></i>
-        <div>
-          <div class="hr-perm__head">N° ${esc(r.NumeroPapeleta)}${tipo} <span class="hr-perm__hours">${numero(r.HorasPermiso, 2)} h</span></div>
-          <div class="hr-sub">${detalle}</div>
-        </div>
-      </div>`;
   }
 
   function filaDetalle(r) {
@@ -336,25 +382,40 @@
       ? `<span class="hr-strong">${esc(entrada || '—')} – ${esc(salida || '—')}</span>`
       : nota('Sin horario');
     const feriado = r.Feriado === 'SI' ? '<div class="hr-sub">Feriado</div>' : '';
+    const marcas = HorariosMarcaciones.analizar(r);
+    const jornada = marcas.cantidad > 1
+      ? `<strong>${esc(marcas.entradaJornada || '—')} – ${esc(marcas.salidaJornada || '—')}</strong>`
+      : marcas.cantidad === 1
+        ? `<strong>${esc(marcas.marcas[0] || '—')}</strong> <span class="hr-sub">· Marca única</span>`
+        : nota('Sin marcas');
+    const estado = requiereRevision(r) ? pill('Por revisar', 'warn') : celdaEstado(r);
+    const evaluacion = evaluarDia(r);
+    const novedades = [
+      evaluacion.tarde ? `${minutosTexto(evaluacion.tarde)} de tardanza` : esTarde(r) ? 'Tardanza cubierta' : '',
+      tienePapeleta(r) ? `Papeleta ${r.NumeroPapeleta || ''}`.trim() : ''
+    ].filter(Boolean).map(esc).join(' · ');
 
     return `
-      <tr class="hr-row hr-clickable" data-dni="${esc(r.DNI)}" tabindex="0" title="Ver historial de ${esc(r.Trabajador)}">
+      <tr class="hr-row hr-clickable" data-dni="${esc(r.DNI)}">
         <td data-label="Fecha"><div class="hr-strong">${f.corta}</div><div class="hr-sub">${f.dia}</div></td>
         <td data-label="Trabajador">${celdaTrabajador(r.Trabajador, `${esc(r.DNI)} · ${esc(tipoTitulo(r.Cargo))}`)}</td>
-        <td data-label="Horario" class="center">${horario}${feriado}</td>
-        <td data-label="Entrada" class="center">${celdaEntrada(r)}</td>
-        <td data-label="Salida" class="center">${celdaSalida(r)}</td>
-        <td data-label="Estado">${celdaEstado(r)}</td>
-        <td data-label="Tardanza" class="center">${celdaTardanza(r)}</td>
-        <td data-label="Papeleta">${celdaPermiso(r)}</td>
+        <td data-label="Jornada"><div><div class="hr-jornada-marca"><span class="hr-sub">Marcado</span> ${jornada}</div><div class="hr-sub">${entrada || salida ? 'Programado: ' : ''}${horario}</div>${feriado}</div></td>
+        <td data-label="Break">${marcas.estado === 'porOrden' ? `<div><strong>${minutosTexto(marcas.minutosBreak)}</strong><div class="hr-sub">${esc(marcas.salidaBreak)} – ${esc(marcas.retornoBreak)}</div></div>` : nota('—')}</td>
+        <td data-label="Estado"><div>${estado}${novedades ? `<div class="hr-sub">${novedades}</div>` : ''}</div></td>
+        <td data-label="Historial"><button type="button" class="hr-btn hr-btn--sm" aria-label="Ver historial de ${esc(r.Trabajador)}">Ver historial</button></td>
       </tr>`;
+  }
+
+  function requiereRevision(r) {
+    const marcas = HorariosMarcaciones.analizar(r);
+    return marcas.estado === 'revisar' || marcas.cantidad === 1 || compensacionDia(r).breakPorRevisar;
   }
 
   function renderDetalle(rows) {
     const tbody = $('hrTablaDetalle').querySelector('tbody');
     if (!rows.length) {
       $('hrPager').hidden = true;
-      tbody.innerHTML = '<tr><td colspan="8" class="hr-empty"><i class="fa-regular fa-calendar-xmark"></i>No hay registros para este filtro.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="6" class="hr-empty"><i class="fa-regular fa-calendar-xmark"></i>No hay registros para este filtro.</td></tr>';
       return;
     }
     tbody.innerHTML = paginar(rows).map(filaDetalle).join('');
@@ -555,50 +616,43 @@
 
   // ---------- historial de un trabajador (panel lateral) ----------
   function detalleDia(r) {
-    const partes = [];
-    if (esVacaciones(r)) {
-      partes.push('<span class="hr-txt-vac"><i class="fa-solid fa-umbrella-beach"></i> De vacaciones</span>');
-      if (num(r.CantidadMarcas)) partes.push(`<span class="hr-txt-warn">Marcó estando de vacaciones (${plural(num(r.CantidadMarcas), 'marca', 'marcas')})</span>`);
-      return partes.join('<br>');
-    }
-    if (esSinMarca(r)) partes.push('<span class="hr-txt-bad">No marcó</span>');
-    else if (num(r.CantidadMarcas) < 2 && !esHoy(r) && !faltaJustificada(r)) partes.push('<span class="hr-txt-warn">No marcó salida</span>');
     const ev = evaluarDia(r);
-    if (!tienePapeleta(r)) {
-      if (esTarde(r)) partes.push(`<span class="hr-txt-warn">Llegó ${minutosTexto(r.MinutosTarde)} tarde</span>`);
-      if (saleAntes(r)) partes.push(`<span class="hr-txt-warn">Salió ${minutosTexto(r.MinutosSalidaAntes)} antes</span>`);
-    } else {
-      // Con papeleta: lo que no cubre el permiso se muestra aparte
-      if (ev.tarde && !ev.notas.some((n) => !n.ok && /entró/.test(n.txt))) {
-        partes.push(`<span class="hr-txt-warn">Llegó ${minutosTexto(ev.tarde)} tarde</span>`);
-      }
-      if (ev.salida && !ev.notas.some((n) => !n.ok && /salió .* antes de lo autorizado/.test(n.txt))) {
-        partes.push(`<span class="hr-txt-warn">Salió ${minutosTexto(ev.salida)} antes</span>`);
-      }
-      ev.notas.forEach((n) => partes.push(n.ok
-        ? `<span class="hr-txt-ok"><i class="fa-solid fa-check"></i> ${esc(n.txt)}</span>`
-        : `<span class="hr-txt-bad"><i class="fa-solid fa-triangle-exclamation"></i> ${esc(n.txt)}</span>`));
-      const comp = compensacionDia(r);
-      if (comp.minutos) {
-        partes.push(`<span class="hr-txt-warn"><i class="fa-solid fa-clock-rotate-left"></i> Compensación ${esc(comp.tramos.join(', '))}: ${minutosTexto(comp.minutos)} se suman a lo que debe</span>`);
-      }
-      // Permisos que no se descuentan: se indica el tipo que se le dio
-      tramosPapeleta(r).filter((t) => !esCompensacion(t.tipo)).forEach((t) => {
-        const tipo = t.tipo ? tipoOracion(t.tipo) : 'Permiso sin tipo';
-        const rango = `${hhmm(t.s)} a ${t.r !== null ? hhmm(t.r) : 'fin de turno'}`;
-        partes.push(`<span class="hr-note"><i class="fa-regular fa-circle-check"></i> ${esc(tipo)} (${rango}): no se descuenta</span>`);
-      });
-    }
+    const comp = compensacionDia(r);
     const extra = minutosExtra(r);
-    if (extra) partes.push(`<span class="hr-txt-ok">Se quedó ${minutosTexto(extra)} más (tiempo extra)</span>`);
-    if (tienePapeleta(r)) {
-      const motivo = tipoOracion(r.MotivoPermiso);
-      partes.push(`<span><i class="fa-regular fa-file-lines"></i> N° ${esc(r.NumeroPapeleta)} · ${esc(r.TipoPermiso || 'Papeleta')} · ${esc(r.HorarioPermiso)} (${numero(r.HorasPermiso, 2)} h)${motivo ? ` · ${esc(motivo)}` : ''}</span>`);
-    }
-    if (faltaJustificada(r)) partes.unshift('<span class="hr-txt-vac">Falta justificada</span>');
-    if (!partes.length) partes.push(nota(esHoy(r) && num(r.CantidadMarcas) < 2 ? 'En turno' : 'Sin novedades'));
-    if (r.Ajuste) partes.push(notaAjuste(r.Ajuste));
-    return partes.join('<br>');
+    const impactos = [
+      [extra, 'Tiempo extra', '+'],
+      [comp.minutos, 'Por compensar' + (comp.breakPorRevisar ? ' (provisional)' : ''), ''],
+      [ev.tarde, 'Tardanza por descontar', ''],
+      [ev.salida, 'Salida anticipada por descontar', ''],
+      [ev.permiso, 'Tiempo fuera del permiso', '']
+    ];
+    const resumen = impactos.filter(([min]) => min > 0)
+      .map(([min, etiqueta, signo]) =>
+        '<div><dt>' + etiqueta + '</dt><dd>' + signo + minutosTexto(min) + '</dd></div>').join('');
+    const avisos = [];
+    if (esVacaciones(r)) {
+      avisos.push('De vacaciones' + (num(r.CantidadMarcas) ? ' · Registró ' + plural(num(r.CantidadMarcas), 'marca', 'marcas') : ''));
+    } else if (faltaJustificada(r)) avisos.push('Falta justificada');
+    else if (esSinMarca(r)) avisos.push('Sin marcaciones');
+    if (comp.breakPorRevisar) avisos.push('Break por revisar. El descuento está pendiente.');
+    const notas = ev.notas.map((n) => ({ ...n }));
+    if (comp.breakNoUsado) notas.push({ ok: true, txt: minutosTexto(comp.breakNoUsado) + ' de break sin uso registrado se restaron de la compensación.' });
+    tramosPapeleta(r).filter((t) => !esCompensacion(t.tipo)).forEach((t) => {
+      const fin = t.r !== null ? hhmm(t.r) : 'fin de turno';
+      notas.push({ok: true, txt: (t.tipo || 'Permiso') + ' de ' + hhmm(t.s) + ' a ' + fin + ' · Sin descuento'});
+    });
+    const referencia = tienePapeleta(r)
+      ? 'Papeleta ' + (r.NumeroPapeleta ? 'N° ' + r.NumeroPapeleta : '') : 'Cómo se calculó';
+    const datos = tienePapeleta(r)
+      ? '<p><strong>' + esc(tipoOracion(r.TipoPermiso || 'Permiso')) + '</strong> · ' + esc(r.HorarioPermiso || '') +
+        (r.MotivoPermiso ? '<br>' + esc(tipoOracion(r.MotivoPermiso)) : '') + '</p>' : '';
+    const lista = notas.length ? '<ul>' + notas.map((n) =>
+      '<li' + (n.ok ? '' : ' class="hr-txt-warn"') + '>' + esc(n.txt) + '</li>').join('') + '</ul>' : '';
+    const detalle = datos || lista ? '<details class="hr-impacto__fuente"><summary>' + esc(referencia) + '</summary>' + datos + lista + '</details>' : '';
+    return (resumen ? '<dl class="hr-impacto">' + resumen + '</dl>' : '') +
+      (avisos.length ? '<p class="hr-impacto__aviso">' + avisos.map(esc).join(' · ') + '</p>' : '') +
+      (!resumen && !avisos.length ? '<p class="hr-impacto__aviso">Sin impacto en horas</p>' : '') +
+      detalle + (r.Ajuste ? notaAjuste(r.Ajuste) : '');
   }
 
   // ---------- reporte Excel ----------
@@ -619,7 +673,12 @@
     if (esVacaciones(r)) return 'Vacaciones';
     if (faltaJustificada(r)) return 'Falta justificada';
     if (esSinMarca(r)) return 'Sin marcas';
-    if (num(r.CantidadMarcas) < 2) return esHoy(r) ? 'En turno' : 'Sin salida';
+    if (num(r.CantidadMarcas) < 2) {
+      const j = HorariosMarcaciones.analizar(r);
+      if (j.jornadaEstado === 'salidaProbable') return 'Entrada sin marcar';
+      if (j.jornadaEstado === 'entradaProbable') return esHoy(r) ? 'En turno · por confirmar' : 'Salida sin marcar';
+      return 'Marca por revisar';
+    }
     if (saleAntes(r)) return 'Salió antes';
     return 'Asistió';
   }
@@ -702,6 +761,11 @@
         { header: 'Área', key: 'area', width: 30 },
         { header: 'Horario', key: 'horario', width: 14 },
         { header: 'Entrada', key: 'ent', width: 9 },
+        { header: 'Salida a break', key: 'breakSalida', width: 15 },
+        { header: 'Retorno de break', key: 'breakRetorno', width: 17 },
+        { header: 'Break (min)', key: 'breakMinutos', width: 12 },
+        { header: 'Identificación de break', key: 'breakEstado', width: 65 },
+        { header: 'Control de jornada', key: 'jornadaControl', width: 65 },
         { header: 'Salida', key: 'sal', width: 9 },
         { header: 'Marcas del día', key: 'marcas', width: 30 },
         { header: 'Estado', key: 'estado', width: 16 },
@@ -722,11 +786,17 @@
         const ev = evaluarDia(r);
         const marcas = [r.Marca1, r.Marca2, r.Marca3, r.Marca4, r.Marca5, r.Marca6, r.Marca7, r.Marca8].map(hora).filter(Boolean);
         const a = r.Ajuste;
+        const b = HorariosMarcaciones.analizar(r);
         ws2.addRow({
           fecha: f.corta, dia: f.dia, trab: r.Trabajador, dni: r.DNI, cargo: tipoTitulo(r.Cargo), area: r.AreaERP || '',
           horario: hora(r.HoraEntradaProgramada) ? `${hora(r.HoraEntradaProgramada)} - ${hora(r.HoraSalidaProgramada)}` : '',
-          ent: esSinMarca(r) ? '' : hora(r.PrimeraMarca || r.Marca1),
-          sal: num(r.CantidadMarcas) > 1 ? hora(r.UltimaMarca) : '',
+          ent: esSinMarca(r) ? '' : b.entradaJornada,
+          breakSalida: b.salidaBreak,
+          breakRetorno: b.retornoBreak,
+          breakMinutos: b.minutosBreak,
+          breakEstado: b.estado === 'porOrden' ? 'Por orden de marcas' : b.motivo,
+          jornadaControl: b.jornadaMotivo,
+          sal: b.salidaJornada,
           marcas: marcas.join(', '),
           estado: estadoTexto(r),
           mt: esTarde(r) ? num(r.MinutosTarde) : 0,
@@ -916,37 +986,49 @@
   function renderPanel() {
     const dni = state.panel.dni;
     if (!dni) return;
-    const dias = state.rows.filter((r) => r.DNI === dni);
+    const dias = state.rows.filter((r) => r.DNI === dni)
+      .sort((a, b) => String(b.Fecha).localeCompare(String(a.Fecha)));
     if (!dias.length) { cerrarPanel(); return; }
     const r0 = dias[0];
     const s = resumir(dias)[0];
-    const b = bloquesResumen(s);
-
     $('hrDrawerNombre').textContent = r0.Trabajador;
     $('hrDrawerSub').textContent = `${r0.DNI} · ${tipoTitulo(r0.Cargo)}`;
     const d = fechaPartes($('hrDesde').value);
     const h = fechaPartes($('hrHasta').value);
     $('hrDrawerPeriodo').textContent = `Periodo del ${d.corta} al ${h.corta}`;
     $('hrDrawerStats').innerHTML = consolidadoHtml(s);
+    const calculos = dias.map((r) => ({ fecha: fechaPartes(r.Fecha).corta, comp: compensacionDia(r) }))
+      .filter(({ comp }) => comp.tramos.length);
+    $('hrDrawerCompensacion').hidden = !calculos.length;
+    $('hrDrawerCalculo').innerHTML = calculos.map(({ fecha, comp }) => {
+      const bruto = minutosTexto(comp.minutos + comp.breakNoUsado);
+      const descuento = comp.breakNoUsado ? ` − ${minutosTexto(comp.breakNoUsado)} de break sin uso registrado` : '';
+      const estado = comp.breakPorRevisar ? ' por compensar (provisional, break por revisar)' : ' por compensar';
+      return `<li><strong>${fecha}</strong><span>${esc(comp.tramos.join(' · '))}</span><span>${bruto} de permiso${descuento} = <strong>${minutosTexto(comp.minutos)}${estado}</strong></span></li>`;
+    }).join('');
 
     const f = state.panel.filtro;
     const cuenta = {
       '': dias.length,
       tarde: dias.filter(esTarde).length,
       sinmarca: dias.filter(esSinMarca).length,
+      revisar: dias.filter(requiereRevision).length,
       salida: dias.filter(saleAntes).length,
       extra: dias.filter(tieneExtra).length,
       vacaciones: dias.filter(esVacaciones).length,
       papeleta: dias.filter(tienePapeleta).length
     };
-    document.querySelectorAll('#hrDrawerFiltros .hr-chip').forEach((c) => {
-      c.classList.toggle('active', c.dataset.f === f);
-      c.innerHTML = `${esc(c.dataset.label)} <b>${cuenta[c.dataset.f] ?? 0}</b>`;
+    const selector = $('hrDrawerFiltros');
+    Array.from(selector.options).forEach((opcion) => {
+      opcion.dataset.label ||= opcion.textContent;
+      opcion.textContent = opcion.dataset.label + ' (' + (cuenta[opcion.value] ?? 0) + ')';
     });
+    selector.value = f;
 
     const lista = dias.filter((r) => {
       if (f === 'tarde') return esTarde(r);
       if (f === 'sinmarca') return esSinMarca(r);
+      if (f === 'revisar') return requiereRevision(r);
       if (f === 'salida') return saleAntes(r);
       if (f === 'extra') return tieneExtra(r);
       if (f === 'vacaciones') return esVacaciones(r);
@@ -954,29 +1036,45 @@
       return true;
     });
 
-    $('hrDrawerTabla').innerHTML = lista.length ? lista.map((r) => {
+    const historial = $('hrDrawerTabla');
+    const abiertos = new Set(Array.from(historial.querySelectorAll('details[open]'), (d) => d.dataset.fecha));
+    historial.innerHTML = lista.length ? lista.map((r) => {
       const fp = fechaPartes(r.Fecha);
       const ent = hora(r.HoraEntradaProgramada);
       const sal = hora(r.HoraSalidaProgramada);
+      const breakInfo = HorariosMarcaciones.analizar(r);
+      const breakTexto = breakInfo.estado === 'porOrden'
+        ? esc(breakInfo.salidaBreak + ' – ' + breakInfo.retornoBreak + ' · ' + minutosTexto(breakInfo.minutosBreak))
+        : nota(breakInfo.estado === 'revisar' ? 'Por revisar' : 'Sin registro');
+      const estado = requiereRevision(r) ? pill('Por revisar', 'warn') : celdaEstado(r);
       return `
-        <tr>
-          <td><div class="hr-strong">${fp.corta}</div><div class="hr-sub">${fp.dia}</div></td>
-          <td class="center">${ent || sal ? `${esc(ent)} – ${esc(sal)}` : nota('Sin horario')}</td>
-          <td class="center">${celdaEntrada(r)}</td>
-          <td class="center">${celdaSalida(r)}</td>
-          <td class="hr-detalle">${detalleDia(r)}</td>
-          ${state.puedeAjustar ? `<td class="hr-col-action"><button type="button" class="hr-btn hr-btn--sm" data-ajustar="${esc(r.DNI)}|${esc(r.Fecha)}"><i class="fa-solid fa-pen"></i> ${r.Ajuste ? 'Editar' : 'Ajustar'}</button></td>` : ''}
-        </tr>`;
-    }).join('') : `<tr><td colspan="${state.puedeAjustar ? 6 : 5}" class="hr-empty">No hay días con este filtro.</td></tr>`;
-    $('hrDrawerColAccion').hidden = !state.puedeAjustar;
+        <details class="hr-dia" data-fecha="${esc(r.Fecha)}" ${abiertos.has(r.Fecha) ? 'open' : ''}>
+          <summary class="hr-dia__resumen">
+            <span class="hr-dia__fecha"><strong>${fp.corta}</strong><small>${fp.dia}</small></span>
+            <span><small>Entrada</small><span>${celdaEntrada(r)}</span></span>
+            <span><small>Break</small><span>${breakTexto}</span></span>
+            <span><small>Salida</small><span>${celdaSalida(r)}</span></span>
+            <span class="hr-dia__estado">${estado}</span>
+          </summary>
+          <div class="hr-dia__detalle">
+            <div><strong>Horario programado</strong><div>${ent || sal ? esc(ent + ' – ' + sal) : 'Sin horario'}</div></div>
+            <div><strong>Marcas del día</strong><div>${celdaMarcas(r)}</div></div>
+            <div class="hr-dia__novedades"><strong>Impacto en horas</strong><div>${detalleDia(r)}</div></div>
+            ${state.puedeAjustar ? `<div><button type="button" class="hr-btn hr-btn--sm" data-ajustar="${esc(r.DNI)}|${esc(r.Fecha)}">${r.Ajuste ? 'Editar ajuste' : 'Ajustar día'}</button></div>` : ''}
+          </div>
+        </details>`;
+    }).join('') : '<p class="hr-empty">No hay días con este filtro.</p>';
   }
 
   function abrirPanel(dni) {
     state.panel = { dni, filtro: '' };
+    $('hrDrawerTabla').replaceChildren();
+    $('hrDrawerCompensacion').open = false;
     $('hrDrawer').hidden = false;
     $('hrDrawerOverlay').hidden = false;
     document.body.classList.add('hr-no-scroll');
     renderPanel();
+    $('hrDrawerTabla').scrollTop = 0;
     $('hrDrawerCerrar').focus();
   }
 
@@ -996,7 +1094,7 @@
 
   function mostrarMensaje(html) {
     const tabla = state.vista === 'detalle' ? $('hrTablaDetalle') : $('hrTablaResumen');
-    const cols = state.vista === 'detalle' ? 8 : 7;
+    const cols = state.vista === 'detalle' ? 6 : 7;
     tabla.querySelector('tbody').innerHTML = `<tr><td colspan="${cols}" class="hr-empty">${html}</td></tr>`;
   }
 
@@ -1138,7 +1236,7 @@
     };
     ['hrTablaDetalle', 'hrTablaResumen'].forEach((id) => {
       $(id).addEventListener('click', abrirDesdeFila);
-      $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') abrirDesdeFila(e); });
+      $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('tr.hr-clickable')) abrirDesdeFila(e); });
     });
 
     $('hrDrawerCerrar').addEventListener('click', cerrarPanel);
@@ -1149,11 +1247,10 @@
       else if (!$('hrPermModal').hidden) cerrarPermisos();
       else if (state.panel.dni) cerrarPanel();
     });
-    $('hrDrawerFiltros').addEventListener('click', (e) => {
-      const chip = e.target.closest('.hr-chip');
-      if (!chip) return;
-      state.panel.filtro = chip.dataset.f;
+    $('hrDrawerFiltros').addEventListener('change', (e) => {
+      state.panel.filtro = e.target.value;
       renderPanel();
+      $('hrDrawerTabla').scrollTop = 0;
     });
 
     $('btnHrExportar').addEventListener('click', exportarExcel);

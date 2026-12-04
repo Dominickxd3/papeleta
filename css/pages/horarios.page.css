@@ -153,6 +153,27 @@ body.dark .horarios-main {
 .hr-card[hidden] { display: none; }
 
 .hr-table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+#hrTablaDetalle { table-layout: fixed; }
+#hrTablaDetalle th:first-child { width: 12%; }
+#hrTablaDetalle th:nth-child(2) { width: 26%; }
+#hrTablaDetalle th:nth-child(3) { width: 20%; }
+#hrTablaDetalle th:nth-child(4) { width: 15%; }
+#hrTablaDetalle th:nth-child(5) { width: 15%; }
+#hrTablaDetalle th:nth-child(6) { width: 12%; }
+#hrTablaDetalle td { overflow-wrap: anywhere; }
+#hrTablaDetalle .hr-worker { min-width: 0; }
+#hrTablaDetalle .hr-btn { white-space: normal; }
+.hr-jornada-marca { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
+.hr-dia__novedades { grid-column: 1 / -1; border-top: 1px solid var(--hr-line); padding-top: 10px; }
+.hr-dia__novedades > div { margin-top: 4px; line-height: 1.6; }
+.hr-impacto { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: 6px 16px; margin: 0 0 8px; }
+.hr-impacto dt { color: var(--hr-text-2); font-size: .82rem; }
+.hr-impacto dd { margin: 0; font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.hr-impacto__aviso { margin: 0 0 8px; color: var(--hr-text-2); }
+.hr-impacto__fuente { border-top: 1px solid var(--hr-line); padding-top: 6px; }
+.hr-impacto__fuente summary { cursor: pointer; font-weight: 600; width: fit-content; }
+.hr-impacto__fuente p, .hr-impacto__fuente ul { margin: 4px 0 0; }
+.hr-impacto__fuente ul { padding-inline-start: 20px; }
 .hr-table thead th {
   padding: 12px 14px;
   background: var(--hr-head);
@@ -364,6 +385,33 @@ body.dark .hr-drawer {
 .hr-drawer__body { flex: 1; min-height: 0; overflow-y: auto; }
 .hr-table--drawer thead th { position: sticky; top: 0; z-index: 1; }
 .hr-table--drawer td.center { white-space: nowrap; }
+.hr-compensacion { margin: 0 24px 12px; color: var(--hr-text); }
+.hr-compensacion summary { width: fit-content; padding: 8px 0; cursor: pointer; font-weight: 600; }
+.hr-compensacion ul { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--hr-line); max-height: 24vh; overflow-y: auto; }
+.hr-compensacion li { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 8px 0; border-bottom: 1px solid var(--hr-line); }
+
+.hr-historial-filtro { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 24px 12px; color: var(--hr-text); }
+.hr-historial-filtro select { max-width: 100%; min-height: 36px; padding: 4px 8px; border: 1px solid var(--hr-line); border-radius: 8px; color: var(--hr-text); background: var(--hr-card); font: inherit; }
+.hr-dia { border-top: 1px solid var(--hr-line); }
+.hr-dia__resumen { display: grid; grid-template-columns: 20px minmax(0, 1fr) minmax(0, .75fr) minmax(0, 1.5fr) minmax(0, .8fr) minmax(0, 1fr); align-items: start; gap: 8px; padding: 12px 24px; cursor: pointer; color: var(--hr-text); }
+.hr-dia__resumen::-webkit-details-marker { display: none; }
+.hr-dia__resumen::before { content: ''; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); margin-top: 6px; }
+.hr-dia[open] > summary::before { transform: rotate(45deg); }
+.hr-dia__resumen:hover, .hr-dia[open] > summary { background: var(--hr-head); }
+.hr-dia__resumen:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+.hr-dia__resumen small { display: block; color: var(--hr-muted); font-size: .78rem; }
+.hr-dia__resumen > span, .hr-dia__detalle > div { min-width: 0; overflow-wrap: anywhere; }
+.hr-dia__detalle { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 12px 24px; color: var(--hr-text); }
+@media (max-width: 760px) {
+  .hr-compensacion { margin-inline: 12px; }
+  .hr-historial-filtro { padding-inline: 12px; }
+  .hr-dia__resumen, .hr-dia__detalle { padding-inline: 12px; }
+  .hr-dia__resumen { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .hr-dia__resumen::before { grid-area: 1 / 1; }
+  .hr-dia__fecha { grid-area: 1 / 1 / 2 / 3; padding-inline-start: 18px; }
+  .hr-dia__estado { grid-area: 1 / 3; }
+  .hr-dia__detalle { grid-template-columns: minmax(0, 1fr); }
+}
 .hr-detalle { font-size: .88rem; line-height: 1.6; }
 .hr-detalle i { color: var(--hr-muted); margin-right: 4px; }
 
