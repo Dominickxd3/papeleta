@@ -665,9 +665,7 @@
     } catch (error) {
       state.saldos.set(clave, { estado: 'error', mensaje: error?.message || 'No se pudo calcular' });
     }
-    if (state.panel.dni === dni && $('hrDesde').value === desde && $('hrAcumulado')) {
-      $('hrAcumulado').outerHTML = acumuladoHtml(dni, desde, state.panel.balance);
-    }
+    if (state.panel.dni === dni && $('hrDesde').value === desde) pintarCuenta();
   }
 
   function nombreMes(desde, hasta) {
@@ -679,48 +677,20 @@
     return d === 1 && hasta === finMes ? titulo : `${titulo} (${fechaPartes(desde).corta.slice(0, 5)} – ${fechaPartes(hasta).corta.slice(0, 5)})`;
   }
 
-  // Saldo acumulado desde el corte: total destacado y el aporte de cada mes.
-  function acumuladoHtml(dni, desde, balancePeriodo) {
-    if (!desde || desde <= CORTE_SALDO) return '';
-    const info = state.saldos.get(`${dni}|${desde}`);
-    const corte = fechaPartes(CORTE_SALDO).corta;
-    if (!info || info.estado === 'cargando') {
-      return `<div class="hr-acum" id="hrAcumulado"><span class="hr-sub"><i class="fa-solid fa-spinner fa-spin"></i> Calculando el saldo desde el ${corte}…</span></div>`;
-    }
-    if (info.estado === 'error') {
-      return `<div class="hr-acum" id="hrAcumulado"><span class="hr-sub hr-txt-warn">No se pudo calcular el saldo desde el ${corte}: ${esc(info.mensaje)}</span></div>`;
-    }
-    const hastaPeriodo = $('hrHasta').value;
-    const filas = info.meses.map((m) => ({ titulo: nombreMes(m.desde, m.hasta), balance: m.balance }))
-      .concat([{ titulo: 'Este periodo', sub: `${fechaPartes(desde).corta.slice(0, 5)} – ${fechaPartes(hastaPeriodo).corta.slice(0, 5)}`, balance: balancePeriodo, actual: true }]);
-    const total = filas.reduce((t, f) => t + f.balance, 0);
-    const maximo = Math.max(1, ...filas.map((f) => Math.abs(f.balance)));
-    const tono = total > 0 ? 'is-ok' : total < 0 ? 'is-bad' : 'is-neutral';
-    const titulo = total > 0 ? 'Se le debe' : total < 0 ? 'Debe' : 'Sin saldo';
-    const pie = total > 0 ? 'La empresa le debe este tiempo.' : total < 0 ? 'Tiempo por reponer en los próximos días.' : 'No debe ni se le debe tiempo.';
-    const lista = filas.map((f) => {
-      const t = f.balance > 0 ? 'is-ok' : f.balance < 0 ? 'is-bad' : '';
-      const ancho = Math.round((Math.abs(f.balance) / maximo) * 100);
-      return `<li class="${f.actual ? 'is-actual' : ''}">
-          <span class="hr-acum__mes">${esc(f.titulo)}${f.sub ? ` <small>${esc(f.sub)}</small>` : ''}</span>
-          <span class="hr-acum__barra" aria-hidden="true"><i class="${t}" style="width:${ancho}%"></i></span>
-          <b class="${t}">${esc(saldoCorto(f.balance))}</b>
-        </li>`;
-    }).join('');
-    return `
-      <section class="hr-acum" id="hrAcumulado" aria-label="Saldo acumulado">
-        <div class="hr-acum__total ${tono}">
-          <small>Saldo acumulado desde el ${corte}</small>
-          <span class="hr-acum__titulo">${titulo}</span>
-          <strong>${total ? minutosTexto(Math.abs(total)) : '0 min'}</strong>
-          <span class="hr-acum__pie">al ${fechaPartes(hastaPeriodo).corta} · ${pie}</span>
-        </div>
-        <ul class="hr-acum__meses">${lista}</ul>
-      </section>`;
+  // Saldo anterior del trabajador abierto (null si el periodo empieza en el corte o antes).
+  function saldoAnteriorPanel() {
+    const desde = $('hrDesde').value;
+    if (!desde || desde <= CORTE_SALDO) return null;
+    return state.saldos.get(`${state.panel.dni}|${desde}`) || { estado: 'cargando' };
+  }
+
+  function pintarCuenta() {
+    if (!state.panel.resumen) return;
+    $('hrDrawerStats').innerHTML = consolidadoHtml(state.panel.resumen, saldoAnteriorPanel());
   }
 
   // Un solo recuadro: quien debe a quien y como se llego a ese numero.
-  function consolidadoHtml(s) {
+  function consolidadoHtml(s, anterior = null) {
     const enContra = s.debeTarde + s.debeSalidas + s.debeCompensa;
     const total = s.conMarca + s.sinMarca;
 
@@ -729,16 +699,47 @@
     if (s.debeSalidas) detContra.push(`Salidas antes ${minutosTexto(s.debeSalidas)} (${plural(s.diasDebeSalida || 0, 'día', 'días')})`);
     if (s.debeCompensa) detContra.push(`Papeletas de compensación ${minutosTexto(s.debeCompensa)} (${plural(s.diasCompensa || 0, 'día', 'días')})`);
 
+    // Con saldo anterior (desde el corte), el total es el acumulado.
+    const previo = anterior && anterior.estado === 'ok' ? anterior.balance : 0;
+    const balance = s.balance + previo;
+    const corte = fechaPartes(CORTE_SALDO).corta;
+    const alDia = fechaPartes($('hrHasta').value).corta;
     let saldoTitulo; let saldoValor; let saldoTexto; let tono;
-    if (s.balance > 0) {
-      tono = 'ok'; saldoTitulo = 'Se le debe'; saldoValor = minutosTexto(s.balance);
+    if (balance > 0) {
+      tono = 'ok'; saldoTitulo = 'Se le debe'; saldoValor = minutosTexto(balance);
       saldoTexto = 'Trabajó más de lo que debe. La empresa le debe este tiempo.';
-    } else if (s.balance < 0) {
-      tono = 'bad'; saldoTitulo = 'Le falta'; saldoValor = minutosTexto(-s.balance);
+    } else if (balance < 0) {
+      tono = 'bad'; saldoTitulo = 'Le falta'; saldoValor = minutosTexto(-balance);
       saldoTexto = 'Sus tardanzas o salidas superan su tiempo extra. Debe este tiempo.';
     } else {
       tono = 'neutral'; saldoTitulo = 'Saldo'; saldoValor = '0 min';
       saldoTexto = 'Lo que debía quedó cubierto con su tiempo extra.';
+    }
+    let cajaAnterior = '';
+    if (anterior) {
+      if (anterior.estado === 'ok') {
+        saldoTitulo += ' en total';
+        saldoTexto = `Acumulado del ${corte} al ${alDia}. Este periodo: ${saldoCorto(s.balance)}.`;
+        const meses = anterior.meses.map((m) => `${nombreMes(m.desde, m.hasta)}: ${saldoCorto(m.balance)}`).join(' · ');
+        cajaAnterior = `
+        <span class="hr-cuenta__op" aria-hidden="true">+</span>
+        <div class="hr-cuenta__box">
+          <span class="hr-cuenta__label">Saldo anterior</span>
+          <strong class="hr-cuenta__num ${previo < 0 ? 'is-bad' : previo > 0 ? 'is-ok' : ''}">${previo < 0 ? '−' : previo > 0 ? '+' : ''}${minutosTexto(Math.abs(previo))}</strong>
+          <span class="hr-cuenta__det">${esc(meses || 'Sin días registrados')}</span>
+        </div>`;
+      } else {
+        const msg = anterior.estado === 'error'
+          ? `<span class="hr-txt-warn">No disponible: ${esc(anterior.mensaje)}</span>`
+          : `<i class="fa-solid fa-spinner fa-spin"></i> Calculando desde el ${corte}…`;
+        saldoTexto = anterior.estado === 'error' ? 'Solo de este periodo: no se pudo sumar el saldo anterior.' : 'Solo de este periodo. Falta sumar el saldo anterior…';
+        cajaAnterior = `
+        <span class="hr-cuenta__op" aria-hidden="true">+</span>
+        <div class="hr-cuenta__box">
+          <span class="hr-cuenta__label">Saldo anterior</span>
+          <span class="hr-cuenta__det">${msg}</span>
+        </div>`;
+      }
     }
 
     const justificado = s.justificado
@@ -746,7 +747,7 @@
       : '';
 
     return `
-      <div class="hr-cuenta">
+      <div class="hr-cuenta${anterior ? ' hr-cuenta--4' : ''}">
         <div class="hr-cuenta__box">
           <span class="hr-cuenta__label">Tiempo a favor</span>
           <strong class="hr-cuenta__num is-ok">${minutosTexto(s.minExtra)}</strong>
@@ -758,6 +759,7 @@
           <strong class="hr-cuenta__num ${enContra ? 'is-bad' : ''}">${minutosTexto(enContra)}</strong>
           <span class="hr-cuenta__det">${detContra.length ? detContra.join(' · ') : 'Sin tardanzas ni salidas antes'}</span>
         </div>
+        ${cajaAnterior}
         <span class="hr-cuenta__op" aria-hidden="true">=</span>
         <div class="hr-cuenta__box hr-cuenta__box--saldo is-${tono}">
           <span class="hr-cuenta__label">${saldoTitulo}</span>
@@ -1352,8 +1354,8 @@
     const d = fechaPartes($('hrDesde').value);
     const h = fechaPartes($('hrHasta').value);
     $('hrDrawerPeriodo').textContent = `Periodo del ${d.corta} al ${h.corta}`;
-    state.panel.balance = s.balance;
-    $('hrDrawerStats').innerHTML = consolidadoHtml(s) + acumuladoHtml(dni, $('hrDesde').value, s.balance);
+    state.panel.resumen = s;
+    pintarCuenta();
     if ($('hrDesde').value > CORTE_SALDO) cargarSaldoAnterior(dni, $('hrDesde').value);
     const calculos = dias.map((r) => ({ fecha: fechaPartes(r.Fecha).corta, comp: compensacionDia(r) }))
       .filter(({ comp }) => comp.tramos.length);
