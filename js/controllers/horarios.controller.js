@@ -719,14 +719,14 @@
     if (anterior) {
       if (anterior.estado === 'ok') {
         saldoTitulo += ' en total';
-        saldoTexto = `Acumulado del ${corte} al ${alDia}. Este periodo: ${saldoCorto(s.balance)}.`;
-        const meses = anterior.meses.map((m) => `${nombreMes(m.desde, m.hasta)}: ${saldoCorto(m.balance)}`).join(' · ');
+        saldoTexto = `Del ${corte} al ${alDia}`;
+        const meses = `Total del ${corte} al ${fechaPartes(anterior.hasta).corta}`;
         cajaAnterior = `
         <span class="hr-cuenta__op" aria-hidden="true">+</span>
         <div class="hr-cuenta__box">
           <span class="hr-cuenta__label">Saldo anterior${previo < 0 ? ' · debe' : previo > 0 ? ' · se le debe' : ''}</span>
           <strong class="hr-cuenta__num ${previo < 0 ? 'is-bad' : previo > 0 ? 'is-ok' : ''}">${minutosTexto(Math.abs(previo))}</strong>
-          <span class="hr-cuenta__det">${esc(meses || 'Sin días registrados')}</span>
+          <span class="hr-cuenta__det">${esc(meses)}</span>
         </div>`;
       } else {
         const msg = anterior.estado === 'error'
