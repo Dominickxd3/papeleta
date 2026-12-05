@@ -90,10 +90,10 @@
   // Hoy y todavía no llega su hora de salida: aún puede marcar.
   function enTurno(r) {
     if (!esHoy(r)) return false;
-    const m = /^(d{1,2}):(d{2})/.exec(String(r.HoraSalidaProgramada || '').trim());
-    if (!m) return true;
+    const salida = aMinutos(r.HoraSalidaProgramada);
+    if (salida == null || Number.isNaN(salida)) return false;
     const ahora = new Date();
-    return ahora.getHours() * 60 + ahora.getMinutes() < Number(m[1]) * 60 + Number(m[2]);
+    return ahora.getHours() * 60 + ahora.getMinutes() < salida;
   }
   // Vacaciones: registradas en SIGA o en una papeleta con rango de vacaciones.
   // Un dia de vacaciones no cuenta como falta, tardanza, salida ni tiempo extra.

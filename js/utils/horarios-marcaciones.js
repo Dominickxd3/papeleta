@@ -173,7 +173,7 @@
     const esEntrada = de < ds;
     return { ...vacio, entradaJornada: esEntrada ? marcas[0] : '', salidaJornada: esEntrada ? '' : marcas[0],
       jornadaEstado: esEntrada ? 'entradaProbable' : 'salidaProbable',
-      jornadaMotivo: `Marca única más cercana a la ${esEntrada ? 'entrada' : 'salida'} programada (${esEntrada ? fila.HoraEntradaProgramada : fila.HoraSalidaProgramada}); ${esEntrada ? 'salida' : 'entrada'} sin registrar. Por confirmar` };
+      jornadaMotivo: `Solo marcó ${esEntrada ? 'entrada' : 'salida'}; no registró ${esEntrada ? 'salida' : 'entrada'}.` };
   }
 
   return { analizar };
