@@ -653,15 +653,15 @@
     const hasta = diaAnterior(desde);
     state.saldos.set(clave, { estado: 'cargando' });
     try {
-      const filas = [];
+      const meses = [];
       for (const [a, b] of mesesDelRango(CORTE_SALDO, hasta)) {
         const qs = new URLSearchParams({ desde: a, hasta: b, dni });
         const resp = await fetch(`${API_CONFIG.baseURL}/horarios?${qs}`, { headers: getAuthHeaders(), cache: 'no-store' });
         const data = await handleResponse(resp);
-        (Array.isArray(data?.data) ? data.data : []).forEach((r) => { if (r.DNI === dni) filas.push(r); });
+        const filas = (Array.isArray(data?.data) ? data.data : []).filter((r) => r.DNI === dni);
+        meses.push({ desde: a, hasta: b, balance: filas.length ? resumir(filas)[0].balance : 0 });
       }
-      const s = filas.length ? resumir(filas)[0] : null;
-      state.saldos.set(clave, { estado: 'ok', balance: s ? s.balance : 0, hasta });
+      state.saldos.set(clave, { estado: 'ok', meses, balance: meses.reduce((t, m) => t + m.balance, 0), hasta });
     } catch (error) {
       state.saldos.set(clave, { estado: 'error', mensaje: error?.message || 'No se pudo calcular' });
     }
@@ -670,7 +670,16 @@
     }
   }
 
-  // Saldo anterior (desde el corte) + saldo del periodo = saldo acumulado.
+  function nombreMes(desde, hasta) {
+    const [y, m, d] = desde.split('-').map(Number);
+    const finMes = isoLocal(new Date(y, m, 0));
+    const mes = new Date(y, m - 1, 1).toLocaleDateString('es-PE', { month: 'long', year: 'numeric' });
+    const titulo = mes.charAt(0).toUpperCase() + mes.slice(1);
+    // Mes incompleto: se indican los dias.
+    return d === 1 && hasta === finMes ? titulo : `${titulo} (${fechaPartes(desde).corta.slice(0, 5)} – ${fechaPartes(hasta).corta.slice(0, 5)})`;
+  }
+
+  // Saldo acumulado desde el corte: total destacado y el aporte de cada mes.
   function acumuladoHtml(dni, desde, balancePeriodo) {
     if (!desde || desde <= CORTE_SALDO) return '';
     const info = state.saldos.get(`${dni}|${desde}`);
@@ -679,18 +688,35 @@
       return `<div class="hr-acum" id="hrAcumulado"><span class="hr-sub"><i class="fa-solid fa-spinner fa-spin"></i> Calculando el saldo desde el ${corte}…</span></div>`;
     }
     if (info.estado === 'error') {
-      return `<div class="hr-acum" id="hrAcumulado"><span class="hr-sub hr-txt-warn">No se pudo calcular el saldo anterior: ${esc(info.mensaje)}</span></div>`;
+      return `<div class="hr-acum" id="hrAcumulado"><span class="hr-sub hr-txt-warn">No se pudo calcular el saldo desde el ${corte}: ${esc(info.mensaje)}</span></div>`;
     }
-    const total = info.balance + balancePeriodo;
-    const tono = total > 0 ? 'is-ok' : total < 0 ? 'is-bad' : '';
+    const hastaPeriodo = $('hrHasta').value;
+    const filas = info.meses.map((m) => ({ titulo: nombreMes(m.desde, m.hasta), balance: m.balance }))
+      .concat([{ titulo: 'Este periodo', sub: `${fechaPartes(desde).corta.slice(0, 5)} – ${fechaPartes(hastaPeriodo).corta.slice(0, 5)}`, balance: balancePeriodo, actual: true }]);
+    const total = filas.reduce((t, f) => t + f.balance, 0);
+    const maximo = Math.max(1, ...filas.map((f) => Math.abs(f.balance)));
+    const tono = total > 0 ? 'is-ok' : total < 0 ? 'is-bad' : 'is-neutral';
+    const titulo = total > 0 ? 'Se le debe' : total < 0 ? 'Debe' : 'Sin saldo';
+    const pie = total > 0 ? 'La empresa le debe este tiempo.' : total < 0 ? 'Tiempo por reponer en los próximos días.' : 'No debe ni se le debe tiempo.';
+    const lista = filas.map((f) => {
+      const t = f.balance > 0 ? 'is-ok' : f.balance < 0 ? 'is-bad' : '';
+      const ancho = Math.round((Math.abs(f.balance) / maximo) * 100);
+      return `<li class="${f.actual ? 'is-actual' : ''}">
+          <span class="hr-acum__mes">${esc(f.titulo)}${f.sub ? ` <small>${esc(f.sub)}</small>` : ''}</span>
+          <span class="hr-acum__barra" aria-hidden="true"><i class="${t}" style="width:${ancho}%"></i></span>
+          <b class="${t}">${esc(saldoCorto(f.balance))}</b>
+        </li>`;
+    }).join('');
     return `
-      <div class="hr-acum" id="hrAcumulado">
-        <div><small>Saldo anterior (${corte} – ${fechaPartes(info.hasta).corta})</small><b>${esc(saldoCorto(info.balance))}</b></div>
-        <span class="hr-acum__op" aria-hidden="true">+</span>
-        <div><small>Este periodo</small><b>${esc(saldoCorto(balancePeriodo))}</b></div>
-        <span class="hr-acum__op" aria-hidden="true">=</span>
-        <div class="hr-acum__total ${tono}"><small>Saldo acumulado al ${fechaPartes($('hrHasta').value).corta}</small><b>${esc(saldoCorto(total))}</b></div>
-      </div>`;
+      <section class="hr-acum" id="hrAcumulado" aria-label="Saldo acumulado">
+        <div class="hr-acum__total ${tono}">
+          <small>Saldo acumulado desde el ${corte}</small>
+          <span class="hr-acum__titulo">${titulo}</span>
+          <strong>${total ? minutosTexto(Math.abs(total)) : '0 min'}</strong>
+          <span class="hr-acum__pie">al ${fechaPartes(hastaPeriodo).corta} · ${pie}</span>
+        </div>
+        <ul class="hr-acum__meses">${lista}</ul>
+      </section>`;
   }
 
   // Un solo recuadro: quien debe a quien y como se llego a ese numero.

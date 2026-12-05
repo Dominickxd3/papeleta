@@ -633,16 +633,34 @@ body.dark .hr-modal {
 .hr-notas li.is-warn { color: var(--hr-warn); font-weight: 600; }
 .hr-notas li.is-warn::before { background: var(--hr-warn); }
 
-/* Saldo acumulado desde el corte (01/11/2026) */
+/* Saldo acumulado desde el corte (01/11/2026): total + aporte de cada mes */
 .hr-acum {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; padding: 10px 14px;
-  border: 1px dashed var(--hr-line); border-radius: 10px;
+  display: grid; grid-template-columns: minmax(180px, 230px) minmax(0, 1fr); gap: 16px; align-items: center;
+  margin-top: 12px; padding: 14px; border: 1px solid var(--hr-line); border-radius: 12px;
 }
-.hr-acum > div { display: flex; flex-direction: column; min-width: 0; }
-.hr-acum small { color: var(--hr-muted); font-size: .76rem; }
-.hr-acum b { font-size: .98rem; }
-.hr-acum__op { color: var(--hr-muted); font-weight: 700; }
-.hr-acum__total { margin-left: auto; padding: 6px 12px; border-radius: 8px; background: var(--hr-head); }
-.hr-acum__total.is-ok b { color: var(--hr-ok); }
-.hr-acum__total.is-bad b { color: var(--hr-bad); }
-@media (max-width: 640px) { .hr-acum__op { display: none; } .hr-acum__total { margin-left: 0; } }
+.hr-acum > .hr-sub { grid-column: 1 / -1; }
+.hr-acum__total { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 10px; background: var(--hr-head); }
+.hr-acum__total small { color: var(--hr-muted); font-size: .76rem; }
+.hr-acum__titulo { font-size: .85rem; font-weight: 700; }
+.hr-acum__total strong { font-size: 1.6rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.hr-acum__pie { color: var(--hr-text-2); font-size: .78rem; }
+.hr-acum__total.is-bad { background: rgba(220, 38, 38, .08); }
+.hr-acum__total.is-bad .hr-acum__titulo, .hr-acum__total.is-bad strong { color: var(--hr-bad); }
+.hr-acum__total.is-ok { background: rgba(21, 128, 61, .08); }
+.hr-acum__total.is-ok .hr-acum__titulo, .hr-acum__total.is-ok strong { color: var(--hr-ok); }
+.hr-acum__meses { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.hr-acum__meses li { display: grid; grid-template-columns: minmax(110px, 1.2fr) minmax(60px, 1fr) minmax(110px, auto); align-items: center; gap: 10px; font-size: .88rem; }
+.hr-acum__meses li.is-actual .hr-acum__mes { font-weight: 700; }
+.hr-acum__mes small { display: block; color: var(--hr-muted); font-size: .74rem; font-weight: 400; }
+.hr-acum__barra { height: 8px; border-radius: 999px; background: var(--hr-line); overflow: hidden; }
+.hr-acum__barra i { display: block; height: 100%; border-radius: inherit; background: var(--hr-muted); }
+.hr-acum__barra i.is-bad { background: var(--hr-bad); }
+.hr-acum__barra i.is-ok { background: var(--hr-ok); }
+.hr-acum__meses b { text-align: right; font-variant-numeric: tabular-nums; }
+.hr-acum__meses b.is-bad { color: var(--hr-bad); }
+.hr-acum__meses b.is-ok { color: var(--hr-ok); }
+@media (max-width: 640px) {
+  .hr-acum { grid-template-columns: 1fr; }
+  .hr-acum__meses li { grid-template-columns: 1fr auto; }
+  .hr-acum__barra { grid-column: 1 / -1; grid-row: 2; }
+}
