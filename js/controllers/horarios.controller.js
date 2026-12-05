@@ -87,6 +87,14 @@
 
   // ---------- reglas ----------
   const esHoy = (r) => r.Fecha === isoLocal(new Date());
+  // Hoy y todavía no llega su hora de salida: aún puede marcar.
+  function enTurno(r) {
+    if (!esHoy(r)) return false;
+    const m = /^(d{1,2}):(d{2})/.exec(String(r.HoraSalidaProgramada || '').trim());
+    if (!m) return true;
+    const ahora = new Date();
+    return ahora.getHours() * 60 + ahora.getMinutes() < Number(m[1]) * 60 + Number(m[2]);
+  }
   // Vacaciones: registradas en SIGA o en una papeleta con rango de vacaciones.
   // Un dia de vacaciones no cuenta como falta, tardanza, salida ni tiempo extra.
   const esVacaciones = (r) => r.Vacaciones === 'SI';
@@ -346,7 +354,7 @@
   function celdaEstado(r) {
     if (esVacaciones(r)) return pill('Vacaciones', 'vac');
     if (faltaJustificada(r)) return pill('Justificado', 'vac');
-    if (esSinMarca(r)) return pill('Sin marcas', 'bad');
+    if (esSinMarca(r)) return pill('Falta', 'bad');
     if (num(r.CantidadMarcas) < 2) return pill(estadoTexto(r), 'warn');
     if (saleAntes(r)) return pill('Salió antes', 'warn');
     return pill('Asistió', 'ok');
@@ -361,7 +369,7 @@
 
   function celdaMarcas(r) {
     const b = HorariosMarcaciones.analizar(r);
-    if (!b.marcas.length) return nota('Sin marcas');
+    if (!b.marcas.length) return nota('No marcó');
     const resto = b.cantidad > b.marcas.length ? `<div class="hr-sub">Se muestran ${b.marcas.length} de ${b.cantidad} marcas</div>` : '';
     const motivo = b.cantidad === 1 ? b.jornadaMotivo : b.estado === 'revisar' ? b.motivo : '';
     const aviso = motivo ? `<div class="hr-sub hr-txt-warn">${esc(motivo)}</div>` : '';
@@ -375,12 +383,12 @@
   function celdaEntrada(r) {
     if (esVacaciones(r) && !num(r.CantidadMarcas)) return nota('Vacaciones');
     if (faltaJustificada(r)) return nota('Justificado');
-    if (esSinMarca(r)) return nota('Sin marca');
+    if (esSinMarca(r)) return nota('No marcó');
     if (num(r.CantidadMarcas) === 1) {
       const j = HorariosMarcaciones.analizar(r);
       return j.entradaJornada
-        ? `<span class="hr-time" title="${esc(j.jornadaMotivo)}">${esc(j.entradaJornada)}</span><div class="hr-sub">Entrada probable</div>`
-        : nota(j.jornadaEstado === 'revisar' ? 'Por revisar' : 'Sin marca');
+        ? `<span class="hr-time" title="${esc(j.jornadaMotivo)}">${esc(j.entradaJornada)}</span>`
+        : j.jornadaEstado === 'revisar' ? nota('Por revisar') : '<span class="hr-txt-warn">No marcó entrada</span>';
     }
     const clase = esTarde(r) ? 'late' : (hora(r.HoraEntradaProgramada) ? 'ok' : '');
     return `<span class="hr-time ${clase}" title="${marcasTitulo(r)}">${esc(hora(r.PrimeraMarca || r.Marca1))}</span>`;
@@ -389,14 +397,15 @@
   function celdaSalida(r) {
     if (esVacaciones(r) && !num(r.CantidadMarcas)) return nota('Vacaciones');
     if (faltaJustificada(r)) return nota('Justificado');
-    if (esSinMarca(r)) return nota('Sin marca');
+    if (esSinMarca(r)) return nota('No marcó');
     if (num(r.CantidadMarcas) === 1) {
       const j = HorariosMarcaciones.analizar(r);
       return j.salidaJornada
-        ? `<span class="hr-time" title="${esc(j.jornadaMotivo)}">${esc(j.salidaJornada)}</span><div class="hr-sub">Salida probable</div>`
-        : nota(j.jornadaEstado === 'revisar' ? 'Por revisar' : esHoy(r) ? 'Pendiente' : 'Sin marca');
+        ? `<span class="hr-time" title="${esc(j.jornadaMotivo)}">${esc(j.salidaJornada)}</span>`
+        : j.jornadaEstado === 'revisar' ? nota('Por revisar')
+          : enTurno(r) ? nota('En turno') : '<span class="hr-txt-warn">No marcó salida</span>';
     }
-    if (!num(r.CantidadMarcas)) return nota('Sin marca');
+    if (!num(r.CantidadMarcas)) return nota('No marcó');
     const clase = saleAntes(r) ? 'late' : '';
     const extra = minutosExtra(r);
     const sub = saleAntes(r)
@@ -418,7 +427,7 @@
       ? `<strong>${esc(marcas.entradaJornada || '—')} – ${esc(marcas.salidaJornada || '—')}</strong>`
       : marcas.cantidad === 1
         ? `<strong>${esc(marcas.marcas[0] || '—')}</strong> <span class="hr-sub">· Marca única</span>`
-        : nota('Sin marcas');
+        : nota('Falta');
     const estado = requiereRevision(r) ? pill('Por revisar', 'warn') : celdaEstado(r);
     const evaluacion = evaluarDia(r);
     const novedades = [
@@ -462,7 +471,7 @@
 
   function requiereRevision(r) {
     const marcas = HorariosMarcaciones.analizar(r);
-    return marcas.estado === 'revisar' || marcas.cantidad === 1 || compensacionDia(r).breakPorRevisar;
+    return marcas.estado === 'revisar' || (marcas.cantidad === 1 && marcas.jornadaEstado === 'revisar') || compensacionDia(r).breakPorRevisar;
   }
 
   function renderDetalle(rows) {
@@ -899,11 +908,11 @@
   function estadoTexto(r) {
     if (esVacaciones(r)) return 'Vacaciones';
     if (faltaJustificada(r)) return 'Falta justificada';
-    if (esSinMarca(r)) return 'Sin marcas';
+    if (esSinMarca(r)) return 'Falta';
     if (num(r.CantidadMarcas) < 2) {
       const j = HorariosMarcaciones.analizar(r);
-      if (j.jornadaEstado === 'salidaProbable') return 'Entrada sin marcar';
-      if (j.jornadaEstado === 'entradaProbable') return esHoy(r) ? 'En turno · por confirmar' : 'Salida sin marcar';
+      if (j.jornadaEstado === 'salidaProbable') return 'No marcó entrada';
+      if (j.jornadaEstado === 'entradaProbable') return enTurno(r) ? 'En turno' : 'No marcó salida';
       return 'Marca por revisar';
     }
     if (saleAntes(r)) return 'Salió antes';
