@@ -724,8 +724,8 @@
         cajaAnterior = `
         <span class="hr-cuenta__op" aria-hidden="true">+</span>
         <div class="hr-cuenta__box">
-          <span class="hr-cuenta__label">Saldo anterior</span>
-          <strong class="hr-cuenta__num ${previo < 0 ? 'is-bad' : previo > 0 ? 'is-ok' : ''}">${previo < 0 ? '−' : previo > 0 ? '+' : ''}${minutosTexto(Math.abs(previo))}</strong>
+          <span class="hr-cuenta__label">Saldo anterior${previo < 0 ? ' · debe' : previo > 0 ? ' · se le debe' : ''}</span>
+          <strong class="hr-cuenta__num ${previo < 0 ? 'is-bad' : previo > 0 ? 'is-ok' : ''}">${minutosTexto(Math.abs(previo))}</strong>
           <span class="hr-cuenta__det">${esc(meses || 'Sin días registrados')}</span>
         </div>`;
       } else {
