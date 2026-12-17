@@ -509,7 +509,7 @@
     const extra = minutosExtra(r);
     const sub = saleAntes(r)
       ? `<div class="hr-sub">${minutosTexto(salidaAntesNeta(r))} antes</div>`
-      : extraPorAprobar(r) ? `<div class="hr-sub hr-txt-warn">+${minutosTexto(minutosExtraTolerado(r))} extra · por aprobar</div>`
+      : extraPorAprobar(r) ? `<div class="hr-sub hr-txt-pend">+${minutosTexto(minutosExtraTolerado(r))} extra · por aprobar</div>`
         : extra ? `<div class="hr-sub hr-txt-ok">+${minutosTexto(extra)} extra${requiereAprobarExtra(r) ? ' · aprobado' : ''}</div>` : '';
     return `<span class="hr-time ${clase}" title="${marcasTitulo(r)}">${esc(hora(r.UltimaMarca))}</span>${sub}`;
   }

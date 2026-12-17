@@ -799,3 +799,11 @@ body.dark .hr-modal {
 .hr-extra-btn:disabled { opacity: .6; cursor: wait; }
 .hr-extra-btn:focus-visible { outline: 2px solid var(--hr-accent); outline-offset: 2px; }
 .hr-extra-pend { font-size: .75rem; }
+
+/* Boton Aprobar extra: azul (accion), distinto del naranja de "Salio antes" */
+.hr-extra-btn { border-color: var(--hr-accent); background: var(--hr-accent); color: #fff; }
+.hr-extra-btn:hover { background: var(--hr-accent); filter: brightness(1.12); }
+.hr-extra-btn.is-ok { border-color: var(--hr-ok); background: var(--hr-ok-bg); color: var(--hr-ok); }
+.hr-extra-btn.is-ok:hover { filter: none; background: var(--hr-ok-bg); border-style: dashed; }
+.hr-txt-pend { color: var(--hr-accent); }
+body.dark .hr-extra-btn:not(.is-ok) { color: #0b1220; }
