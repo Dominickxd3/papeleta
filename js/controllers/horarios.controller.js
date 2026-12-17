@@ -1042,7 +1042,7 @@
       '<li class="' + (n.ok ? 'is-ok' : 'is-warn') + '">' + esc(n.txt) + '</li>').join('') + '</ul>' : '';
     const impacto = (resumen ? '<dl class="hr-impacto">' + resumen + '</dl>' : '') +
       (avisos.length ? '<p class="hr-impacto__aviso">' + avisos.map(esc).join(' · ') + '</p>' : '') +
-      (!resumen && !avisos.length ? '<p class="hr-impacto__aviso">Sin impacto en horas</p>' : '') +
+      (!resumen && !avisos.length ? '<p class="hr-impacto__aviso">Sin horas a favor ni en contra este día</p>' : '') +
       (!tienePapeleta(r) ? lista : '') + (r.Ajuste ? notaAjuste(r.Ajuste) : '');
     return { impacto, papeleta: tienePapeleta(r) ? tarjetaPapeleta(r, lista) : '' };
   }
@@ -1693,7 +1693,7 @@
             <div><strong>Horario programado</strong><div>${ent || sal ? esc(ent + ' – ' + sal) : 'Sin horario'}</div></div>
             <div><strong>Marcas del día</strong><div>${celdaMarcas(r)}</div></div>
             <div class="hr-dia__novedades">
-              <div class="hr-dia__titulo"><strong>Impacto en horas</strong>${state.puedeAjustar ? `<button type="button" class="hr-btn hr-btn--sm" data-ajustar="${esc(r.DNI)}|${esc(r.Fecha)}"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${r.Ajuste ? 'Editar ajuste' : 'Ajustar día'}</button>` : ''}</div>
+              <div class="hr-dia__titulo"><strong>Balance de horas del día</strong>${state.puedeAjustar ? `<button type="button" class="hr-btn hr-btn--sm" data-ajustar="${esc(r.DNI)}|${esc(r.Fecha)}"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${r.Ajuste ? 'Editar ajuste' : 'Ajustar día'}</button>` : ''}</div>
               <div>${dia.impacto}</div>
             </div>
             ${dia.papeleta ? `<div class="hr-dia__papeleta">${dia.papeleta}</div>` : ''}
