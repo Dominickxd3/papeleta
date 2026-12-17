@@ -637,33 +637,94 @@ body.dark .hr-modal {
 .hr-cuenta--4 { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1.15fr); }
 @media (max-width: 760px) { .hr-cuenta--4 { grid-template-columns: 1fr; } }
 
-/* ---------- Pestaña Saldos ---------- */
-.hr-saldos__bar {
-  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px;
-  padding: 14px 16px 6px;
-}
-.hr-saldos__tot { display: flex; flex-wrap: wrap; gap: 10px; }
-.hr-saldos__box {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
-  min-width: 190px; padding: 10px 14px;
-  border: 1px solid var(--hr-line); border-radius: 10px;
+/* ---------- Encabezado ---------- */
+.hr-head__sub { margin: 2px 0 0; color: var(--hr-muted); font-size: .86rem; }
+.hr-btn--icon { width: 38px; padding: 0; justify-content: center; }
+
+/* ---------- Pestaña Saldos de horas ---------- */
+.hr-saldos { display: flex; flex-direction: column; gap: 14px; }
+.hr-saldos[hidden] { display: none; }
+.hr-saldos__periodo { margin: 0; color: var(--hr-text-2); font-size: .9rem; font-weight: 600; }
+
+.hr-saldos__cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.hr-scard {
+  display: flex; flex-direction: column; align-items: stretch; gap: 4px;
+  padding: 16px 18px;
+  border: 1px solid var(--hr-line); border-radius: 14px;
   background: var(--hr-card); color: var(--hr-text);
-  text-align: left; cursor: pointer;
+  text-align: left; cursor: pointer; font: inherit;
+  transition: border-color .15s, box-shadow .15s;
 }
-.hr-saldos__box:hover { border-color: var(--hr-faint); }
-.hr-saldos__box span { font-size: .8rem; font-weight: 600; color: var(--hr-muted); }
-.hr-saldos__box strong { font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; }
-.hr-saldos__box small { font-size: .8rem; color: var(--hr-muted); }
-.hr-saldos__box.is-bad strong { color: var(--hr-bad); }
-.hr-saldos__box.is-ok strong { color: var(--hr-ok); }
-.hr-saldos__box.active { border-color: var(--hr-accent); box-shadow: 0 0 0 2px rgba(30, 58, 138, .12); }
-.hr-saldos__ctrl { display: flex; flex-wrap: wrap; gap: 10px; }
-.hr-saldos__ctrl select {
-  height: 38px; padding: 0 12px; min-width: 170px;
+.hr-scard:hover { border-color: var(--hr-faint); }
+.hr-scard.active { border-color: currentColor; }
+.hr-scard--favor.active { border-color: var(--hr-ok); box-shadow: 0 0 0 3px var(--hr-ok-bg); }
+.hr-scard--debe.active { border-color: var(--hr-bad); box-shadow: 0 0 0 3px var(--hr-bad-bg); }
+.hr-scard__top { display: flex; align-items: center; justify-content: space-between; color: var(--hr-text-2); font-size: .9rem; font-weight: 600; }
+.hr-scard--favor .hr-scard__top i { color: var(--hr-ok); }
+.hr-scard--debe .hr-scard__top i { color: var(--hr-bad); }
+.hr-scard__num { margin-top: 6px; font-size: 1.75rem; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.hr-scard--favor .hr-scard__num { color: var(--hr-ok); }
+.hr-scard--debe .hr-scard__num { color: var(--hr-bad); }
+.hr-scard__personas { font-size: .9rem; font-weight: 600; color: var(--hr-text-2); }
+.hr-scard__txt { font-size: .8rem; color: var(--hr-muted); }
+.hr-scard__bar { margin-top: 8px; height: 5px; border-radius: 999px; background: var(--hr-line); overflow: hidden; }
+.hr-scard__bar i { display: block; height: 100%; border-radius: 999px; }
+.hr-scard--favor .hr-scard__bar i { background: var(--hr-ok); }
+.hr-scard--debe .hr-scard__bar i { background: var(--hr-bad); }
+.hr-scard--cargando { min-height: 150px; cursor: default; background: linear-gradient(90deg, var(--hr-card), var(--hr-head), var(--hr-card)); background-size: 200% 100%; animation: hr-shimmer 1.2s linear infinite; }
+@keyframes hr-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .hr-scard--cargando { animation: none; } }
+
+.hr-saldos__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; }
+.hr-saldos__head h2 { margin: 0; font-size: 1.05rem; font-weight: 800; color: var(--hr-text); }
+.hr-linkbtn {
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 0; background: transparent; color: var(--hr-text-2);
+  font: inherit; font-size: .86rem; font-weight: 600; cursor: pointer; padding: 6px 4px;
+}
+.hr-linkbtn:hover { color: var(--hr-accent); }
+.hr-linkbtn[hidden] { display: none; }
+
+.hr-saldos__filtros {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px; border: 1px solid var(--hr-line); border-radius: 14px; background: var(--hr-card);
+}
+.hr-saldos__fila { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.hr-saldos__fila .hr-field input,
+.hr-saldos__fila .hr-field select,
+.hr-search--full input {
+  width: 100%; height: 40px; padding: 0 12px;
   border: 1px solid var(--hr-line); border-radius: 8px;
-  background: var(--hr-card); color: var(--hr-text); font: inherit; font-size: .86rem;
+  background: var(--hr-card); color: var(--hr-text); font: inherit; font-size: .88rem; outline: none;
 }
-.hr-saldos__periodo { margin: 0; padding: 0 16px 10px; color: var(--hr-muted); font-size: .84rem; }
+.hr-search--full input { padding-left: 34px; }
+.hr-saldos__fila .hr-field input:focus,
+.hr-saldos__fila .hr-field select:focus,
+.hr-search--full input:focus { border-color: var(--hr-faint); box-shadow: 0 0 0 3px rgba(148, 163, 184, .18); }
+.hr-saldos__fila .hr-field[hidden] { display: none; }
+.hr-saldos__fila--seg { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.hr-search--full { flex: none; max-width: none; width: 100%; }
+.hr-seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--hr-head); }
+.hr-seg__btn {
+  height: 32px; padding: 0 12px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--hr-muted);
+  font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer;
+}
+.hr-seg__btn.is-ok { color: var(--hr-ok); }
+.hr-seg__btn.is-bad { color: var(--hr-bad); }
+.hr-seg__btn.active { background: var(--hr-card); color: var(--hr-text); box-shadow: 0 0 0 1px var(--hr-line), 0 1px 2px rgba(15, 23, 42, .12); }
+
+.hr-table--saldos .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hr-table--saldos td.num { color: var(--hr-text); font-weight: 600; }
+.hr-neto { font-weight: 700; }
+.hr-neto.is-ok { color: var(--hr-ok); }
+.hr-neto.is-bad { color: var(--hr-bad); }
+.hr-chev { color: var(--hr-faint); }
+.hr-table--saldos tr.hr-clickable:hover .hr-chev { color: var(--hr-text-2); }
+
+@media (max-width: 760px) {
+  .hr-saldos__cards, .hr-saldos__fila { grid-template-columns: 1fr; }
+}
 
 /* Ajustar dia: minutos de horas a favor */
 .hr-aj-usa { align-self: flex-end; margin: 0 0 10px; color: var(--hr-muted); font-size: .84rem; font-weight: 600; }

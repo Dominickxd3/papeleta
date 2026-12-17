@@ -14,7 +14,9 @@
     orden: { campo: 'Trabajador', dir: 'asc' },
     panel: { dni: null, filtro: '' },
     saldos: new Map(), // saldo anterior por trabajador (desde el corte)
-    saldosTodos: null // pestaña Saldos: saldo acumulado de todos
+    saldosTodos: null, // pestaña Saldos: saldo acumulado de todos
+    saldosFiltro: '', // '' | 'favor' | 'debe'
+    saldosOrden: 'mayor' // 'mayor' | 'nombre'
   };
 
   // ---------- utilidades ----------
@@ -768,82 +770,115 @@
     if (state.vista === 'saldos') render();
   }
 
+  // "103 h 46 m": formato corto para columnas de horas
+  function hm(min) {
+    const t = Math.round(Math.abs(num(min)));
+    return `${numero(Math.floor(t / 60))} h ${String(t % 60).padStart(2, '0')} m`;
+  }
+
+  // "COM DISTRIBUCION - 2020" -> "Distribución" (solo para mostrar)
+  function areaCorta(area) {
+    const base = String(area || '').replace(/\s*-\s*\d{4}\s*$/, '').replace(/^(COM|ADM)\s+/i, '').trim();
+    const acentos = { DISTRIBUCION: 'Distribución', PRODUCCION: 'Producción', LOGISTICA: 'Logística', ALMACEN: 'Almacén' };
+    return base.split(/\s+/).map((p, i) => acentos[p.toUpperCase()] ||
+      ((i > 0 && CONECTORES.has(p.toLowerCase())) ? p.toLowerCase() : p.charAt(0).toUpperCase() + p.slice(1).toLowerCase())).join(' ');
+  }
+
+  function tarjetaSaldo(tipo, titulo, icono, minutos, personas, texto, parte) {
+    const activo = state.saldosFiltro === tipo ? ' active' : '';
+    return `
+      <button type="button" class="hr-scard hr-scard--${tipo}${activo}" data-saldo="${tipo}" aria-pressed="${activo ? 'true' : 'false'}">
+        <span class="hr-scard__top"><span>${titulo}</span><i class="${icono}" aria-hidden="true"></i></span>
+        <strong class="hr-scard__num">${hm(minutos).replace(/ m$/, ' min')}</strong>
+        <span class="hr-scard__personas">${plural(personas, 'trabajador', 'trabajadores')}</span>
+        <span class="hr-scard__txt">${texto}</span>
+        <span class="hr-scard__bar"><i style="width:${Math.round(parte * 100)}%"></i></span>
+      </button>`;
+  }
+
   function renderSaldos() {
     const tbody = $('hrTablaSaldos').querySelector('tbody');
     const hasta = $('hrHasta').value;
+    $('hrSaldosCorte').value = hasta;
+    $('hrSaldosPermisos').hidden = $('btnHrPermisos').hidden;
     $('hrSaldosPeriodo').textContent = hasta && hasta >= CORTE_SALDO
-      ? `Saldo acumulado del ${fechaPartes(CORTE_SALDO).corta} al ${fechaPartes(hasta).corta}. Cambia la fecha "Hasta" para verlo a otro día.`
+      ? `Saldo acumulado · ${fechaPartes(CORTE_SALDO).corta} – ${fechaPartes(hasta).corta}`
       : '';
+    const vacio = (html) => {
+      $('hrPager').hidden = true;
+      tbody.innerHTML = `<tr><td colspan="5" class="hr-empty">${html}</td></tr>`;
+    };
     const st = state.saldosTodos;
     if (!hasta || hasta < CORTE_SALDO) {
-      $('hrPager').hidden = true; $('hrSaldosTot').innerHTML = '';
-      tbody.innerHTML = `<tr><td colspan="5" class="hr-empty">El saldo se cuenta desde el ${fechaPartes(CORTE_SALDO).corta}. Elige una fecha "Hasta" posterior.</td></tr>`;
+      $('hrSaldosTot').innerHTML = '';
+      vacio(`El saldo se cuenta desde el ${fechaPartes(CORTE_SALDO).corta}. Elige una fecha de corte posterior.`);
       return;
     }
     if (!st || st.hasta !== hasta || st.estado === 'cargando') {
-      $('hrPager').hidden = true; $('hrSaldosTot').innerHTML = '';
-      tbody.innerHTML = `<tr><td colspan="5" class="hr-empty"><i class="fa-solid fa-spinner fa-spin"></i>Calculando el saldo de cada trabajador desde el ${fechaPartes(CORTE_SALDO).corta}…</td></tr>`;
+      $('hrSaldosTot').innerHTML = '<div class="hr-scard hr-scard--cargando"></div><div class="hr-scard hr-scard--cargando"></div>';
+      vacio(`<i class="fa-solid fa-spinner fa-spin"></i>Calculando el saldo de cada trabajador desde el ${fechaPartes(CORTE_SALDO).corta}…`);
       cargarSaldosTodos();
       return;
     }
     if (st.estado === 'error') {
-      $('hrPager').hidden = true; $('hrSaldosTot').innerHTML = '';
-      tbody.innerHTML = `<tr><td colspan="5" class="hr-empty">${esc(st.mensaje)}</td></tr>`;
+      $('hrSaldosTot').innerHTML = '';
+      vacio(esc(st.mensaje));
       return;
     }
 
-    // Mismos filtros de busqueda y area que el resto de la pagina
-    const texto = String($('hrBuscar').value || '').trim().toUpperCase();
-    const area = $('hrArea').value;
+    const texto = String($('hrSaldosBuscar').value || '').trim().toUpperCase();
+    const area = $('hrSaldosArea').value;
     const filas = st.filas.filter((r) => (!texto || String(r.Trabajador || '').toUpperCase().includes(texto) || String(r.DNI || '').includes(texto)) &&
       (!area || r.AreaERP === area));
+    const areaDe = new Map(filas.map((r) => [r.DNI, r.AreaERP]));
     const lista = resumir(filas).filter((s) => s.conMarca || s.balance);
 
-    const deben = lista.filter((s) => s.balance < 0);
     const favor = lista.filter((s) => s.balance > 0);
+    const deben = lista.filter((s) => s.balance < 0);
     const suma = (l) => l.reduce((t, s) => t + Math.abs(s.balance), 0);
-    $('hrSaldosTot').innerHTML = `
-      <button type="button" class="hr-saldos__box is-bad" data-saldo="debe">
-        <span>Me deben horas</span><strong>${minutosTexto(suma(deben))}</strong>
-        <small>${plural(deben.length, 'persona', 'personas')}</small>
-      </button>
-      <button type="button" class="hr-saldos__box is-ok" data-saldo="favor">
-        <span>Les debo horas</span><strong>${minutosTexto(suma(favor))}</strong>
-        <small>${plural(favor.length, 'persona', 'personas')}</small>
-      </button>`;
-    document.querySelectorAll('#hrSaldosTot [data-saldo]').forEach((b) =>
-      b.classList.toggle('active', b.dataset.saldo === $('hrSaldosFiltro').value));
+    const totFavor = suma(favor);
+    const totDeben = suma(deben);
+    const total = Math.max(1, totFavor + totDeben);
+    $('hrSaldosTot').innerHTML =
+      tarjetaSaldo('favor', 'Personal con saldo a favor', 'fa-regular fa-clock', totFavor, favor.length,
+        'Disponibilidad de horas para compensación, previa autorización.', totFavor / total) +
+      tarjetaSaldo('debe', 'Personal con saldo pendiente', 'fa-solid fa-clock-rotate-left', totDeben, deben.length,
+        'Requieren recuperación o regularización de horas.', totDeben / total);
 
-    const filtro = $('hrSaldosFiltro').value;
-    let ver = filtro === 'debe' ? deben : filtro === 'favor' ? favor : lista;
-    ver = [...ver].sort($('hrSaldosOrden').value === 'nombre'
+    // Botones Todos / A favor / Pendientes con su conteo
+    document.querySelectorAll('#hrSaldosSeg .hr-seg__btn').forEach((b) => {
+      const f = b.dataset.f;
+      b.classList.toggle('active', f === state.saldosFiltro);
+      b.textContent = f === 'favor' ? `A favor (${favor.length})` : f === 'debe' ? `Pendientes (${deben.length})` : 'Todos';
+    });
+    $('hrSaldosOrden').querySelector('span').textContent = state.saldosOrden === 'nombre' ? 'Por nombre' : 'Mayor saldo';
+
+    let ver = state.saldosFiltro === 'debe' ? deben : state.saldosFiltro === 'favor' ? favor : lista;
+    ver = [...ver].sort(state.saldosOrden === 'nombre'
       ? (a, b) => String(a.Trabajador).localeCompare(String(b.Trabajador), 'es')
       : (a, b) => Math.abs(b.balance) - Math.abs(a.balance) || String(a.Trabajador).localeCompare(String(b.Trabajador), 'es'));
 
     if (!ver.length) {
-      $('hrPager').hidden = true;
-      tbody.innerHTML = '<tr><td colspan="5" class="hr-empty"><i class="fa-regular fa-user"></i>No hay trabajadores con este filtro.</td></tr>';
+      vacio('<i class="fa-regular fa-user"></i>No hay trabajadores con este filtro.');
       return;
     }
     tbody.innerHTML = paginar(ver).map((s) => {
       const enContra = s.debeTarde + s.debeSalidas + s.debeCompensa + s.usaSaldo;
       const det = [];
-      if (s.debeTarde) det.push(`tardanzas ${minutosTexto(s.debeTarde)}`);
-      if (s.debeSalidas) det.push(`salidas ${minutosTexto(s.debeSalidas)}`);
-      if (s.debeCompensa) det.push(`compensación ${minutosTexto(s.debeCompensa)}`);
-      if (s.usaSaldo) det.push(`horas usadas ${minutosTexto(s.usaSaldo)}`);
-      const saldo = s.balance < 0
-        ? `<span class="hr-pill hr-pill--bad">Me debe ${minutosTexto(-s.balance)}</span>`
-        : s.balance > 0
-          ? `<span class="hr-pill hr-pill--ok">Le debo ${minutosTexto(s.balance)}</span>`
-          : '<span class="hr-note">Sin saldo</span>';
+      if (s.debeTarde) det.push(`Tardanzas ${minutosTexto(s.debeTarde)}`);
+      if (s.debeSalidas) det.push(`Salidas antes ${minutosTexto(s.debeSalidas)}`);
+      if (s.debeCompensa) det.push(`Compensación ${minutosTexto(s.debeCompensa)}`);
+      if (s.usaSaldo) det.push(`Horas a favor usadas ${minutosTexto(s.usaSaldo)}`);
+      const neto = s.balance > 0 ? `<span class="hr-neto is-ok">+${hm(s.balance)}</span>`
+        : s.balance < 0 ? `<span class="hr-neto is-bad">−${hm(s.balance)}</span>`
+          : '<span class="hr-neto">0 h 00 m</span>';
       return `
         <tr class="hr-row hr-clickable" data-dni="${esc(s.DNI)}" tabindex="0" title="Ver historial de ${esc(s.Trabajador)}">
-          <td data-label="Trabajador">${celdaTrabajador(s.Trabajador, `${esc(s.DNI)} · ${esc(tipoTitulo(s.Cargo))}`)}</td>
-          <td data-label="Tiempo a favor">${s.minExtra ? bloque(`+${minutosTexto(s.minExtra)}`, `extra en ${plural(s.diasExtra, 'día', 'días')}`, 'is-ok') : bloque(nota('Sin tiempo extra'), '')}</td>
-          <td data-label="Tiempo en contra">${enContra ? bloque(`−${minutosTexto(enContra)}`, det.join(' · '), 'is-warn') : bloque(nota('Nada en contra'), '')}</td>
-          <td data-label="Saldo acumulado">${saldo}</td>
-          <td class="hr-col-action"><span class="hr-link">Ver detalle <i class="fa-solid fa-chevron-right"></i></span></td>
+          <td data-label="Trabajador"><div class="hr-name">${esc(tipoTitulo(s.Trabajador))}</div><div class="hr-sub">${esc(areaCorta(areaDe.get(s.DNI)))}</div></td>
+          <td data-label="A favor" class="num" title="Tiempo extra en ${plural(s.diasExtra, 'día', 'días')}">${hm(s.minExtra)}</td>
+          <td data-label="En contra" class="num" title="${esc(det.join(' · ') || 'Nada en contra')}">${hm(enContra)}</td>
+          <td data-label="Saldo neto" class="num">${neto}</td>
+          <td class="hr-col-action"><i class="fa-solid fa-chevron-right hr-chev" aria-hidden="true"></i></td>
         </tr>`;
     }).join('');
   }
@@ -1685,6 +1720,15 @@
     // Solo ADMIN / RRHH (acceso a todo) eligen area; los jefes ya vienen filtrados por su rol.
     select.hidden = !state.todos || areas.length < 2;
     if (select.hidden) select.value = '';
+
+    // Mismo listado de areas en la pestaña Saldos de horas
+    const sel2 = $('hrSaldosArea');
+    const actual2 = sel2.value;
+    sel2.innerHTML = '<option value="">Todas las áreas</option>' +
+      areas.map((a) => `<option value="${esc(a)}">${esc(areaCorta(a))}</option>`).join('');
+    sel2.value = areas.includes(actual2) ? actual2 : '';
+    $('hrSaldosAreaCampo').hidden = select.hidden;
+    if (select.hidden) sel2.value = '';
   }
 
   // ---------- tiempo real ----------
@@ -1771,8 +1815,8 @@
     $('hrCardDetalle').hidden = vista !== 'detalle';
     $('hrCardResumen').hidden = vista !== 'resumen';
     $('hrCardSaldos').hidden = vista !== 'saldos';
-    // El filtro de dias no aplica al saldo acumulado
-    $('hrFiltro').hidden = vista === 'saldos';
+    // La pestaña Saldos de horas tiene sus propios filtros
+    $('hrToolbar').hidden = vista === 'saldos';
     state.pagina = 1;
     render();
   }
@@ -1843,15 +1887,33 @@
     $('btnHrExportar').addEventListener('click', exportarExcel);
 
     // Pestaña Saldos: filtro, orden y recuadros de totales
-    $('hrSaldosFiltro').addEventListener('change', reRender);
-    $('hrSaldosOrden').addEventListener('change', reRender);
     $('hrSaldosTot').addEventListener('click', (e) => {
       const box = e.target.closest('[data-saldo]');
       if (!box) return;
-      const f = $('hrSaldosFiltro');
-      f.value = f.value === box.dataset.saldo ? '' : box.dataset.saldo;
+      state.saldosFiltro = state.saldosFiltro === box.dataset.saldo ? '' : box.dataset.saldo;
       reRender();
     });
+    $('hrSaldosSeg').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-f]');
+      if (!b) return;
+      state.saldosFiltro = b.dataset.f;
+      reRender();
+    });
+    $('hrSaldosOrden').addEventListener('click', () => {
+      state.saldosOrden = state.saldosOrden === 'mayor' ? 'nombre' : 'mayor';
+      reRender();
+    });
+    let buscarSaldo = null;
+    $('hrSaldosBuscar').addEventListener('input', () => { clearTimeout(buscarSaldo); buscarSaldo = setTimeout(reRender, 150); });
+    $('hrSaldosArea').addEventListener('change', reRender);
+    // Fecha de corte = fecha "Hasta" de la pagina
+    $('hrSaldosCorte').addEventListener('change', (e) => {
+      if (!e.target.value) return;
+      $('hrHasta').value = e.target.value;
+      if ($('hrDesde').value > e.target.value) $('hrDesde').value = e.target.value.slice(0, 8) + '01';
+      cargar(false);
+    });
+    $('hrSaldosPermisos').addEventListener('click', abrirPermisos);
 
     // Permisos de ajuste (solo ADMIN / RRHH)
     $('btnHrPermisos').addEventListener('click', abrirPermisos);
