@@ -150,12 +150,31 @@
 
   // Horas a favor usadas ese dia (ajuste manual): salio antes cubriendo el
   // tiempo con su saldo acumulado. Esos minutos se restan del saldo.
+  // Si no hay ajuste manual, se usa el tramo automatico de vacaciones (ver usoSaldoVacaciones).
   function minutosUsaSaldo(r) {
     const a = r.Ajuste;
-    if (!a || !a.UsaSaldoDesde || !a.UsaSaldoHasta) return 0;
+    if (!a || !a.UsaSaldoDesde || !a.UsaSaldoHasta) return usoSaldoVacaciones(r).min;
     const d = aMinutos(a.UsaSaldoDesde);
     const h = aMinutos(a.UsaSaldoHasta);
     return d !== null && h !== null && h > d ? h - d : 0;
+  }
+
+  // Papeleta "1/2 dia a cuenta de vacaciones" hasta fin de turno: si salio
+  // antes de la hora de la papeleta, ese tramo (p. ej. 09:32 a 11:00) se toma
+  // de sus horas a favor (compensacion), no se cuenta como salida anticipada.
+  const esTramoVacaciones = (tipo) => /vacaci/i.test(String(tipo || '').normalize('NFD').replace(/[̀-ͯ]/g, ''));
+  function usoSaldoVacaciones(r) {
+    const nada = { min: 0, t: null, U: null, cubre: 0 };
+    if (!tienePapeleta(r) || esVacaciones(r) || esSinMarca(r) || (r.Ajuste && r.Ajuste.NoContarSalida)) return nada;
+    const E = aMinutos(r.HoraEntradaProgramada);
+    const S = aMinutos(r.HoraSalidaProgramada);
+    const U = num(r.CantidadMarcas) > 1 ? aMinutos(r.UltimaMarca) : null;
+    if (U === null) return nada;
+    const t = tramosPapeleta(r).find((x) => esTramoVacaciones(x.tipo) && (E === null || x.s > E) &&
+      (S === null || x.s < S) && (x.r === null || (S !== null && x.r >= S)) && U < x.s);
+    if (!t) return nada;
+    const cubre = creditoBreakSalida(r);
+    return { min: fueraTol(Math.max(0, t.s - U - cubre)), t, U, cubre };
   }
 
   // ---------- control de papeletas contra las marcas ----------
@@ -301,6 +320,16 @@
         if (U < t.s && r.Ajuste && r.Ajuste.NoContarSalida) {
           ev.salida = 0;
           ev.notas.push({ ok: true, txt: `Salió ${hhmm(U)} con permiso desde ${hhmm(t.s)}: la salida antes no se descuenta (ajuste)` });
+        } else if (U < t.s && esTramoVacaciones(t.tipo)) {
+          // Ese tramo sale de sus horas a favor (ver usoSaldoVacaciones / minutosUsaSaldo)
+          ev.salida = 0;
+          const cubre = creditoBreakSalida(r);
+          if (cubre) ev.notas.push({ ok: true, txt: `No tomó break: la hora de break cubre ${minutosTexto(cubre)}` });
+          const manual = r.Ajuste && r.Ajuste.UsaSaldoDesde && r.Ajuste.UsaSaldoHasta;
+          const min = minutosUsaSaldo(r);
+          ev.notas.push(manual
+            ? { ok: true, txt: `Salió ${hhmm(U)}, antes de su vacación (${hhmm(t.s)}): se usan horas a favor según el ajuste (${minutosTexto(min)})` }
+            : { ok: false, txt: `Salió ${hhmm(U)}, antes de su vacación (${hhmm(t.s)}): ${minutosTexto(min)} se toman de sus horas a favor` });
         } else if (U < t.s) {
           const cubre = creditoBreakSalida(r);
           ev.salida = fueraTol(t.s - U - cubre);
