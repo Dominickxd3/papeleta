@@ -837,3 +837,29 @@ body.dark .hr-txt-pago { color: #c4b5fd; }
   .hr-cuenta--4 .hr-cuenta__box--saldo { grid-column: auto; }
   .hr-drawer__head { position: sticky; top: 0; z-index: 3; background: var(--hr-card); }
 }
+
+/* SweetAlert2: aprobar / quitar horas extra */
+.hr-swal { border-radius: 16px; font-family: inherit; }
+.hr-swal .swal2-title { font-size: 1.2rem; color: #0f172a; }
+.hr-swal .swal2-html-container { font-size: .92rem; color: #334155; line-height: 1.5; }
+.hr-swal-sub { color: #64748b; font-size: .84rem; }
+.hr-swal-min { margin: 12px auto 8px; font-size: 1.7rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.hr-swal-min.is-ok { color: #15803d; }
+.hr-swal-min.is-bad { color: #dc2626; }
+.hr-swal .swal2-actions { gap: 10px; }
+.hr-swal-ok, .hr-swal-bad, .hr-swal-cancel {
+  display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px;
+  border-radius: 10px; border: 1px solid transparent; font: inherit; font-weight: 700; font-size: .9rem; cursor: pointer;
+}
+.hr-swal-ok { background: #1e3a8a; color: #fff; }
+.hr-swal-bad { background: #dc2626; color: #fff; }
+.hr-swal-cancel { background: #fff; color: #334155; border-color: #e2e8f0; }
+.hr-swal-ok:hover, .hr-swal-bad:hover { filter: brightness(1.1); }
+.hr-swal-cancel:hover { background: #f8fafc; }
+.hr-swal-ok:focus-visible, .hr-swal-bad:focus-visible, .hr-swal-cancel:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+body.dark .hr-swal { background: #111827; }
+body.dark .hr-swal .swal2-title { color: #e5e7eb; }
+body.dark .hr-swal .swal2-html-container { color: #cbd5e1; }
+body.dark .hr-swal-cancel { background: #1f2937; color: #e5e7eb; border-color: #334155; }
+body.dark .hr-swal-min.is-ok { color: #4ade80; }
+body.dark .hr-swal-min.is-bad { color: #f87171; }

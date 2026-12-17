@@ -1887,10 +1887,42 @@
     return [quien, cuando].filter(Boolean).join(' · ');
   }
 
+  // Confirmacion con SweetAlert2 (si no cargo, usa confirm del navegador)
+  async function confirmarExtra(aprobar, r) {
+    const min = minutosTexto(minutosExtraTolerado(r));
+    const f = fechaPartes(r.Fecha);
+    const quien = `<b>${esc(r.Trabajador)}</b><br><span class="hr-swal-sub">${esc(f.dia)} ${esc(f.corta)} · salió ${esc(hora(r.UltimaMarca))} (horario hasta ${esc(hora(r.HoraSalidaProgramada))})</span>`;
+    if (!window.Swal) {
+      return confirm(aprobar ? `¿Aprobar ${min} de horas extra?` : '¿Quitar la aprobación? Ese tiempo extra dejará de sumar a favor.');
+    }
+    const res = await Swal.fire({
+      title: aprobar ? '¿Aprobar horas extra?' : '¿Quitar la aprobación?',
+      html: `${quien}<div class="hr-swal-min ${aprobar ? 'is-ok' : 'is-bad'}">${aprobar ? '+' : '−'}${esc(min)}</div>` +
+        (aprobar ? 'Este tiempo sumará a su saldo a favor.' : 'Este tiempo dejará de sumar a su saldo a favor.'),
+      icon: aprobar ? 'question' : 'warning',
+      showCancelButton: true,
+      confirmButtonText: aprobar ? '<i class="fa-solid fa-check"></i> Sí, aprobar' : '<i class="fa-solid fa-rotate-left"></i> Sí, quitar',
+      cancelButtonText: 'Cancelar',
+      reverseButtons: true,
+      focusCancel: !aprobar,
+      customClass: { popup: 'hr-swal', confirmButton: aprobar ? 'hr-swal-ok' : 'hr-swal-bad', cancelButton: 'hr-swal-cancel' },
+      buttonsStyling: false
+    });
+    return res.isConfirmed;
+  }
+
+  function avisoExtra(aprobar, r) {
+    const texto = aprobar ? `Horas extra aprobadas: ${r.Trabajador}` : 'Aprobación quitada';
+    if (!window.Swal) return;
+    Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: texto, showConfirmButton: false, timer: 2500, timerProgressBar: true,
+      customClass: { popup: 'hr-swal' } });
+  }
+
   async function aprobarExtra(btn) {
     const [dni, fecha, valor] = btn.dataset.aprobar.split('|');
     const aprobar = valor === '1';
-    if (!aprobar && !confirm('¿Quitar la aprobación? Ese tiempo extra dejará de sumar a favor.')) return;
+    const fila = state.rows.find((x) => x.DNI === dni && x.Fecha === fecha);
+    if (fila && !(await confirmarExtra(aprobar, fila))) return;
     btn.disabled = true;
     try {
       const response = await fetch(`${API_CONFIG.baseURL}/horarios/ajustes/extra`, {
@@ -1901,8 +1933,11 @@
       state.saldosTodos = null;
       limpiarTramos();
       await cargar(true);
+      if (fila) avisoExtra(aprobar, fila);
     } catch (error) {
-      alert(error?.message || 'No se pudo guardar la aprobación.');
+      const msg = error?.message || 'No se pudo guardar la aprobación.';
+      if (window.Swal) Swal.fire({ icon: 'error', title: 'No se pudo guardar', text: msg, customClass: { popup: 'hr-swal', confirmButton: 'hr-swal-ok' }, buttonsStyling: false });
+      else alert(msg);
       btn.disabled = false;
     }
   }
