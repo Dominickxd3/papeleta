@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="../css/base/reset.css">
   <link rel="stylesheet" href="../css/layout/sidebar.css">
   <link rel="stylesheet" href="../css/layout/topbar.css">
-  <link rel="stylesheet" href="../css/pages/horarios.page.css?v=20261217-swal">
+  <link rel="stylesheet" href="../css/pages/horarios.page.css?v=20261217-historial">
 </head>
 <body>
   <script>
@@ -298,16 +298,18 @@
       </div>
       <button type="button" class="hr-icon-btn" id="hrDrawerCerrar" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
     </header>
-    <p class="hr-drawer__periodo" id="hrDrawerPeriodo"></p>
-    <div class="hr-drawer__stats" id="hrDrawerStats"></div>
-    <details class="hr-compensacion" id="hrDrawerCompensacion" hidden>
-      <summary>Ver cálculo de compensación</summary>
-      <ul id="hrDrawerCalculo"></ul>
-    </details>
+    <div class="hr-drawer__toolbar">
+      <span class="hr-drawer__periodo"><i class="fa-regular fa-calendar" aria-hidden="true"></i> <span id="hrDrawerPeriodo"></span></span>
+      <button type="button" class="hr-btn hr-btn--sm" id="hrDrawerExportar"><i class="fa-solid fa-download" aria-hidden="true"></i> Exportar</button>
+    </div>
+    <div class="hr-drawer__grid">
+    <section class="hr-drawer__main" aria-labelledby="hrDrawerRegTit">
+    <h3 class="hr-drawer__tit" id="hrDrawerRegTit">Registro de asistencia</h3>
     <div class="hr-historial-filtro">
-      <label for="hrDrawerFiltros">Mostrar días</label>
+      <label for="hrDrawerFiltros" class="sr-only">Mostrar días</label>
       <select id="hrDrawerFiltros">
-        <option value="">Todos</option>
+        <option value="">Todos los registros</option>
+        <option value="aprobar">Por aprobar</option>
         <option value="revisar">Por revisar</option>
         <option value="sinmarca">Faltas</option>
         <option value="tarde">Tardanzas</option>
@@ -316,7 +318,17 @@
         <option value="papeleta">Papeletas</option>
       </select>
     </div>
-    <div class="hr-drawer__body" id="hrDrawerTabla"></div>
+    <div class="hr-drawer__lista" id="hrDrawerTabla"></div>
+    </section>
+    <aside class="hr-drawer__side" aria-labelledby="hrDrawerBalTit">
+      <h3 class="hr-drawer__tit" id="hrDrawerBalTit">Balance de horas</h3>
+      <div id="hrDrawerStats"></div>
+      <details class="hr-compensacion" id="hrDrawerCompensacion" hidden>
+        <summary><i class="fa-solid fa-calculator" aria-hidden="true"></i> Ver cálculo de compensación</summary>
+        <ul id="hrDrawerCalculo"></ul>
+      </details>
+    </aside>
+    </div>
   </aside>
 
   <!-- Ajuste manual de un dia (solo ADMIN / RRHH) -->
@@ -424,7 +436,7 @@
   <script src="../js/api/api-client.js"></script>
   <script src="../js/api/auth.api.js"></script>
   <script src="../js/utils/horarios-marcaciones.js?v=20261217-breaktramo"></script>
-  <script src="../js/controllers/horarios.controller.js?v=20261217-swal"></script>
+  <script src="../js/controllers/horarios.controller.js?v=20261217-historial"></script>
   <script src="../js/sidebar.js"></script>
 </body>
 </html>

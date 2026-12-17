@@ -61,6 +61,16 @@
     };
   }
 
+  // "07 diciembre" / "Sábado, 5 de diciembre de 2026"
+  function fechaLarga(iso) {
+    const [y, m, d] = String(iso || '').split('-').map(Number);
+    if (!y) return { dm: esc(iso), completa: esc(iso) };
+    const f = new Date(y, m - 1, d);
+    const mes = f.toLocaleDateString('es-PE', { month: 'long' });
+    const completa = f.toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    return { dm: `${String(d).padStart(2, '0')} ${mes}`, completa: completa.charAt(0).toUpperCase() + completa.slice(1) };
+  }
+
   const CONECTORES = new Set(['de', 'del', 'la', 'las', 'los', 'y', 'e', 'en', 'a', 'al', 'para', 'por', 'con']);
 
   // "AUXILIAR DE DESARROLLO DE PRODUCTOS" -> "Auxiliar de Desarrollo de Productos"
@@ -506,7 +516,7 @@
     return `<span class="hr-time ${clase}" title="${marcasTitulo(r)}">${esc(hora(r.PrimeraMarca || r.Marca1))}</span>`;
   }
 
-  function celdaSalida(r) {
+  function celdaSalida(r, { sinExtra = false } = {}) {
     if (esVacaciones(r) && !num(r.CantidadMarcas)) return nota('Vacaciones');
     if (faltaJustificada(r)) return nota('Justificado');
     if (esSinMarca(r)) return nota('No marcó');
@@ -522,10 +532,11 @@
     const extra = minutosExtra(r);
     const sub = saleAntes(r)
       ? `<div class="hr-sub">${minutosTexto(salidaAntesNeta(r))} antes</div>`
+      : sinExtra ? ''
       : extraPorAprobar(r) ? `<div class="hr-sub hr-txt-pend">+${minutosTexto(minutosExtraTolerado(r))} extra · por aprobar</div>`
         : extra ? `<div class="hr-sub hr-txt-ok">+${minutosTexto(extra)} extra${requiereAprobarExtra(r) ? ' · aprobado' : ''}</div>` : '';
     const pagado = minutosPagadosAparte(r);
-    const subPago = pagado ? `<div class="hr-sub hr-txt-pago">${minutosTexto(pagado)} pagadas aparte</div>` : '';
+    const subPago = pagado && !sinExtra ? `<div class="hr-sub hr-txt-pago">${minutosTexto(pagado)} pagadas aparte</div>` : '';
     return `<span class="hr-time ${clase}" title="${marcasTitulo(r)}">${esc(hora(r.UltimaMarca))}</span>${sub}${subPago}`;
   }
 
@@ -976,89 +987,76 @@
     $('hrDrawerStats').innerHTML = consolidadoHtml(state.panel.resumen, saldoAnteriorPanel());
   }
 
-  // Un solo recuadro: quien debe a quien y como se llego a ese numero.
+  // Panel lateral del historial: balance, horas por aprobar y resumen del periodo.
   function consolidadoHtml(s, anterior = null) {
     const enContra = s.debeTarde + s.debeSalidas + s.debeCompensa + s.usaSaldo;
     const total = s.conMarca + s.sinMarca;
-
     const detContra = [];
-    if (s.usaSaldo) detContra.push(`Horas a favor usadas ${minutosTexto(s.usaSaldo)} (${plural(s.diasUsaSaldo || 0, 'día', 'días')})`);
+    if (s.usaSaldo) detContra.push(`Horas a favor usadas ${minutosTexto(s.usaSaldo)}`);
     if (s.debeTarde) detContra.push(`Tardanzas ${minutosTexto(s.debeTarde)} (${plural(s.diasDebeTarde || 0, 'día', 'días')})`);
     if (s.debeSalidas) detContra.push(`Salidas antes ${minutosTexto(s.debeSalidas)} (${plural(s.diasDebeSalida || 0, 'día', 'días')})`);
-    if (s.debeCompensa) detContra.push(`Papeletas de compensación ${minutosTexto(s.debeCompensa)} (${plural(s.diasCompensa || 0, 'día', 'días')})`);
+    if (s.debeCompensa) detContra.push(`Compensación ${minutosTexto(s.debeCompensa)} (${plural(s.diasCompensa || 0, 'día', 'días')})`);
 
-    // Con saldo anterior (desde el corte), el total es el acumulado.
-    const previo = anterior && anterior.estado === 'ok' ? anterior.balance : 0;
+    const conAnterior = anterior && anterior.estado === 'ok';
+    const previo = conAnterior ? anterior.balance : 0;
     const balance = s.balance + previo;
+    const firmado = (m) => (m < 0 ? '−' : m > 0 ? '+' : '') + minutosTexto(Math.abs(m));
+    const tono = (m) => (m < 0 ? 'is-bad' : m > 0 ? 'is-ok' : '');
     const corte = fechaPartes(CORTE_SALDO).corta;
-    const alDia = fechaPartes($('hrHasta').value).corta;
-    let saldoTitulo; let saldoValor; let saldoTexto; let tono;
-    if (balance > 0) {
-      tono = 'ok'; saldoTitulo = 'Se le debe'; saldoValor = minutosTexto(balance);
-      saldoTexto = 'Trabajó más de lo que debe. La empresa le debe este tiempo.';
-    } else if (balance < 0) {
-      tono = 'bad'; saldoTitulo = 'Le falta'; saldoValor = minutosTexto(-balance);
-      saldoTexto = 'Sus tardanzas o salidas superan su tiempo extra. Debe este tiempo.';
-    } else {
-      tono = 'neutral'; saldoTitulo = 'Saldo'; saldoValor = '0 min';
-      saldoTexto = 'Lo que debía quedó cubierto con su tiempo extra.';
-    }
-    let cajaAnterior = '';
+    const nota = balance < 0 ? 'Pendiente de recuperación' : balance > 0 ? 'A favor del trabajador' : 'Sin saldo pendiente';
+    let filaAnterior = '';
     if (anterior) {
-      if (anterior.estado === 'ok') {
-        saldoTitulo += ' en total';
-        saldoTexto = `Del ${corte} al ${alDia}`;
-        const meses = `Total del ${corte} al ${fechaPartes(anterior.hasta).corta}`;
-        cajaAnterior = `
-        <span class="hr-cuenta__op" aria-hidden="true">+</span>
-        <div class="hr-cuenta__box">
-          <span class="hr-cuenta__label">Saldo anterior${previo < 0 ? ' · debe' : previo > 0 ? ' · se le debe' : ''}</span>
-          <strong class="hr-cuenta__num ${previo < 0 ? 'is-bad' : previo > 0 ? 'is-ok' : ''}">${minutosTexto(Math.abs(previo))}</strong>
-          <span class="hr-cuenta__det">${esc(meses)}</span>
-        </div>`;
-      } else {
-        const msg = anterior.estado === 'error'
-          ? `<span class="hr-txt-warn">No disponible: ${esc(anterior.mensaje)}</span>`
-          : `<i class="fa-solid fa-spinner fa-spin"></i> Calculando desde el ${corte}…`;
-        saldoTexto = anterior.estado === 'error' ? 'Solo de este periodo: no se pudo sumar el saldo anterior.' : 'Solo de este periodo. Falta sumar el saldo anterior…';
-        cajaAnterior = `
-        <span class="hr-cuenta__op" aria-hidden="true">+</span>
-        <div class="hr-cuenta__box">
-          <span class="hr-cuenta__label">Saldo anterior</span>
-          <span class="hr-cuenta__det">${msg}</span>
-        </div>`;
-      }
+      filaAnterior = conAnterior
+        ? `<div class="hr-bal__fila" title="Del ${corte} al ${esc(fechaPartes(anterior.hasta).corta)}"><span>Saldo anterior</span><b class="${tono(previo)}">${firmado(previo)}</b></div>`
+        : anterior.estado === 'error'
+          ? `<div class="hr-bal__fila"><span>Saldo anterior</span><b class="hr-txt-warn">No disponible</b></div>`
+          : `<div class="hr-bal__fila"><span>Saldo anterior</span><b><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Calculando…</b></div>`;
     }
+    const balanceHtml = `
+      <div class="hr-bal">
+        <span class="hr-bal__label">${anterior ? 'Saldo acumulado' : 'Saldo del periodo'}</span>
+        <strong class="hr-bal__num ${tono(balance)}">${firmado(balance)}</strong>
+        <span class="hr-bal__nota">${nota}${anterior && !conAnterior ? ' · solo este periodo' : ''}</span>
+        <div class="hr-bal__filas">
+          ${filaAnterior}
+          ${anterior ? `<div class="hr-bal__fila"><span>Saldo del periodo</span><b class="${tono(s.balance)}">${firmado(s.balance)}</b></div>` : ''}
+          <div class="hr-bal__fila"><span>Horas a favor aprobadas</span><b>${minutosTexto(s.minExtra)}</b></div>
+          <div class="hr-bal__fila" title="${esc(detContra.join(' · ') || 'Sin tardanzas ni salidas antes')}"><span>Tiempo en contra</span><b>${minutosTexto(enContra)}</b></div>
+          ${detContra.length ? `<p class="hr-bal__det">${esc(detContra.join(' · '))}</p>` : ''}
+        </div>
+      </div>`;
 
-    const justificado = s.justificado
-      ? `<p class="hr-cuenta__nota"><i class="fa-regular fa-file-lines"></i> No se descuentan ${minutosTexto(s.justificado)} porque tenía papeleta esos días.</p>`
-      : '';
+    const pendiente = s.extraPend ? `
+      <div class="hr-side-card hr-side-card--pend">
+        <span class="hr-side-card__tit"><i class="fa-regular fa-clock" aria-hidden="true"></i> Por aprobar</span>
+        <strong class="hr-side-card__num">${minutosTexto(s.extraPend)}</strong>
+        <span class="hr-side-card__det">${plural(s.diasExtraPend, 'día', 'días')} con horas adicionales</span>
+        <button type="button" class="hr-btn hr-btn--block" data-ver-pendientes>Revisar pendientes</button>
+      </div>` : '';
+    const pagado = s.pagado ? `
+      <div class="hr-side-card">
+        <span class="hr-side-card__tit hr-txt-pago"><i class="fa-solid fa-money-bill-wave" aria-hidden="true"></i> Pagadas aparte</span>
+        <strong class="hr-side-card__num">${minutosTexto(s.pagado)}</strong>
+        <span class="hr-side-card__det">${plural(s.diasPagado, 'día', 'días')} · no suman a su saldo</span>
+      </div>` : '';
 
-    return `
-      <div class="hr-cuenta${anterior ? ' hr-cuenta--4' : ''}">
-        <div class="hr-cuenta__box">
-          <span class="hr-cuenta__label">Tiempo a favor</span>
-          <strong class="hr-cuenta__num is-ok">${minutosTexto(s.minExtra)}</strong>
-          <span class="hr-cuenta__det">${s.diasExtra ? `Se quedó después de hora ${plural(s.diasExtra, 'día', 'días')}` : 'No tuvo tiempo extra'}</span>
-          ${s.pagado ? `<span class="hr-cuenta__det hr-txt-pago">Pagadas aparte: ${minutosTexto(s.pagado)} (${plural(s.diasPagado, 'día', 'días')})</span>` : ''}
-          ${s.extraPend ? `<span class="hr-cuenta__det hr-txt-warn">Por aprobar: ${minutosTexto(s.extraPend)} (${plural(s.diasExtraPend, 'día', 'días')})</span>` : ''}
-        </div>
-        <span class="hr-cuenta__op" aria-hidden="true">−</span>
-        <div class="hr-cuenta__box">
-          <span class="hr-cuenta__label">Tiempo en contra</span>
-          <strong class="hr-cuenta__num ${enContra ? 'is-bad' : ''}">${minutosTexto(enContra)}</strong>
-          <span class="hr-cuenta__det">${detContra.length ? detContra.join(' · ') : 'Sin tardanzas ni salidas antes'}</span>
-        </div>
-        ${cajaAnterior}
-        <span class="hr-cuenta__op" aria-hidden="true">=</span>
-        <div class="hr-cuenta__box hr-cuenta__box--saldo is-${tono}">
-          <span class="hr-cuenta__label">${saldoTitulo}</span>
-          <strong class="hr-cuenta__num">${saldoValor}</strong>
-          <span class="hr-cuenta__det">${saldoTexto}</span>
-        </div>
-      </div>
-      ${justificado}
-      <p class="hr-cuenta__pie">Asistencia ${numero(s.conMarca)} de ${plural(total, 'día', 'días')}${s.sinMarca ? ` · ${plural(s.sinMarca, 'día', 'días')} sin marcar` : ''}${s.vacaciones ? ` · ${plural(s.vacaciones, 'día', 'días')} de vacaciones (no cuentan)` : ''}${s.faltasJustificadas ? ` · ${plural(s.faltasJustificadas, 'falta justificada', 'faltas justificadas')}` : ''} · ${s.papeletas ? `${plural(s.papeletas, 'papeleta', 'papeletas')} (${numero(s.horas, 2)} h)` : 'Sin papeletas'}</p>`;
+    const pct = total ? Math.round((s.conMarca / total) * 100) : 0;
+    const filas = [
+      s.sinMarca ? ['Días sin marcar', numero(s.sinMarca)] : null,
+      s.vacaciones ? ['Vacaciones (no cuentan)', numero(s.vacaciones)] : null,
+      s.faltasJustificadas ? ['Faltas justificadas', numero(s.faltasJustificadas)] : null,
+      ['Papeletas', s.papeletas ? `${numero(s.papeletas)} (${numero(s.horas, 2)} h)` : '0'],
+      ['Tiempo justificado', minutosTexto(s.justificado || 0)]
+    ].filter(Boolean);
+    const resumen = `
+      <div class="hr-side-card">
+        <span class="hr-side-card__tit">Resumen del periodo</span>
+        <span class="hr-side-card__det">Asistencia registrada</span>
+        <strong class="hr-side-card__num">${numero(s.conMarca)} de ${plural(total, 'día', 'días')}</strong>
+        <div class="hr-progreso" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Asistencia"><span style="width:${pct}%"></span></div>
+        <div class="hr-side-card__filas">${filas.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+      </div>`;
+    return balanceHtml + pendiente + pagado + resumen;
   }
 
   // ---------- historial de un trabajador (panel lateral) ----------
@@ -1217,8 +1215,8 @@
     ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: ws.columnCount } };
   }
 
-  async function exportarExcel() {
-    const rows = filasFiltradas();
+  async function exportarExcel(soloFilas) {
+    const rows = Array.isArray(soloFilas) ? soloFilas : filasFiltradas();
     if (!rows.length) { alert('No hay datos para exportar con los filtros actuales.'); return; }
     const btn = $('btnHrExportar');
     btn.disabled = true;
@@ -1783,7 +1781,7 @@
     $('hrDrawerSub').textContent = `${r0.DNI} · ${tipoTitulo(r0.Cargo)}`;
     const d = fechaPartes($('hrDesde').value);
     const h = fechaPartes($('hrHasta').value);
-    $('hrDrawerPeriodo').textContent = `Periodo del ${d.corta} al ${h.corta}`;
+    $('hrDrawerPeriodo').textContent = `${d.corta} – ${h.corta}`;
     state.panel.resumen = s;
     pintarCuenta();
     if ($('hrDesde').value > CORTE_SALDO) cargarSaldoAnterior(dni, $('hrDesde').value);
@@ -1800,6 +1798,7 @@
     const f = state.panel.filtro;
     const cuenta = {
       '': dias.length,
+      aprobar: dias.filter(extraPorAprobar).length,
       tarde: dias.filter(esTarde).length,
       sinmarca: dias.filter(esSinMarca).length,
       revisar: dias.filter(requiereRevision).length,
@@ -1816,6 +1815,7 @@
     selector.value = f;
 
     const lista = dias.filter((r) => {
+      if (f === 'aprobar') return extraPorAprobar(r);
       if (f === 'tarde') return esTarde(r);
       if (f === 'sinmarca') return esSinMarca(r);
       if (f === 'revisar') return requiereRevision(r);
@@ -1844,14 +1844,21 @@
           : nota(breakInfo.estado === 'revisar' ? 'Por revisar' : 'Sin registro');
       const estado = requiereRevision(r) ? pill('Por revisar', 'warn') : celdaEstado(r);
       const dia = detalleDia(r);
+      const fl = fechaLarga(r.Fecha);
+      const pie = pieDia(r);
       return `
         <details class="hr-dia" data-fecha="${esc(r.Fecha)}" ${abiertos.has(r.Fecha) ? 'open' : ''}>
           <summary class="hr-dia__resumen">
-            <span class="hr-dia__fecha"><strong>${fp.corta}</strong><small>${fp.dia}</small></span>
-            <span><small>Entrada</small><span>${celdaEntrada(r)}</span></span>
-            <span><small>Break</small><span>${breakTexto}</span></span>
-            <span><small>Salida</small><span>${celdaSalida(r)}</span></span>
-            <span class="hr-dia__estado">${estado}${botonExtra(r)}</span>
+            <span class="hr-dia__top">
+              <span class="hr-dia__fecha" title="${fp.corta}"><strong>${fl.dm}</strong><small>${fp.dia}</small></span>
+              <span class="hr-dia__estado">${estado}</span>
+            </span>
+            <span class="hr-dia__marcas">
+              <span><small>Entrada</small><span>${celdaEntrada(r)}</span></span>
+              <span><small>Refrigerio</small><span>${breakTexto}</span></span>
+              <span><small>Salida</small><span>${celdaSalida(r, { sinExtra: true })}</span></span>
+            </span>
+            ${pie}
           </summary>
           <div class="hr-dia__detalle">
             <div><strong>Horario programado</strong><div>${ent || sal ? esc(ent + ' – ' + sal) : 'Sin horario'}</div></div>
@@ -1866,16 +1873,28 @@
     }).join('') : '<p class="hr-empty">No hay días con este filtro.</p>';
   }
 
+  // Pie de la tarjeta del dia: tiempo extra y boton para aprobarlo (3 areas).
+  function pieDia(r) {
+    const tolerado = minutosExtraTolerado(r);
+    const pagado = minutosPagadosAparte(r);
+    if (!tolerado && !pagado) return '';
+    const partes = [];
+    if (tolerado) {
+      const txt = `+${minutosTexto(tolerado)} extra`;
+      partes.push(extraPorAprobar(r) ? `<span class="hr-txt-pend">${txt} · por aprobar</span>`
+        : requiereAprobarExtra(r) ? `<span class="hr-txt-ok" title="${esc(aprobadoPorTexto(r.Ajuste))}">${txt} · aprobado${r.Ajuste.ExtraAprobadoPor ? ` por ${esc(r.Ajuste.ExtraAprobadoPor)}` : ''}</span>`
+          : `<span class="hr-txt-ok">${txt}</span>`);
+    }
+    if (pagado) partes.push(`<span class="hr-txt-pago">${minutosTexto(pagado)} pagadas aparte</span>`);
+    return `<span class="hr-dia__pie"><span class="hr-dia__pie-txt">${partes.join('<span aria-hidden="true"> · </span>')}</span>${botonExtra(r)}</span>`;
+  }
+
   // Boton para aprobar (o quitar) las horas extra del dia en las 3 areas.
   function botonExtra(r) {
-    if (!requiereAprobarExtra(r)) return '';
-    const min = minutosTexto(minutosExtraTolerado(r));
-    if (!state.puedeAjustar) {
-      return extraAprobado(r) ? '' : `<span class="hr-pill hr-pill--warn hr-extra-pend">Extra ${min} por aprobar</span>`;
-    }
+    if (!requiereAprobarExtra(r) || !state.puedeAjustar) return '';
     return extraAprobado(r)
-      ? `<button type="button" class="hr-extra-btn is-ok" data-aprobar="${esc(r.DNI)}|${esc(r.Fecha)}|0" title="Aprobado por ${esc(aprobadoPorTexto(r.Ajuste))}. Clic para quitar la aprobación"><i class="fa-solid fa-check" aria-hidden="true"></i> Extra aprobado${r.Ajuste.ExtraAprobadoPor ? ` · ${esc(r.Ajuste.ExtraAprobadoPor)}` : ''}</button>`
-      : `<button type="button" class="hr-extra-btn" data-aprobar="${esc(r.DNI)}|${esc(r.Fecha)}|1"><i class="fa-regular fa-circle-check" aria-hidden="true"></i> Aprobar ${min}</button>`;
+      ? `<button type="button" class="hr-extra-btn is-ok" data-aprobar="${esc(r.DNI)}|${esc(r.Fecha)}|0" title="Aprobado por ${esc(aprobadoPorTexto(r.Ajuste))}. Clic para quitar la aprobación"><i class="fa-solid fa-check" aria-hidden="true"></i> Aprobado</button>`
+      : `<button type="button" class="hr-extra-btn" data-aprobar="${esc(r.DNI)}|${esc(r.Fecha)}|1"><i class="fa-solid fa-check" aria-hidden="true"></i> Aprobar</button>`;
   }
 
   // "jrua · 17/12/2026 10:15"
@@ -1890,23 +1909,39 @@
   // Confirmacion con SweetAlert2 (si no cargo, usa confirm del navegador)
   async function confirmarExtra(aprobar, r) {
     const min = minutosTexto(minutosExtraTolerado(r));
-    const f = fechaPartes(r.Fecha);
-    const quien = `<b>${esc(r.Trabajador)}</b><br><span class="hr-swal-sub">${esc(f.dia)} ${esc(f.corta)} · salió ${esc(hora(r.UltimaMarca))} (horario hasta ${esc(hora(r.HoraSalidaProgramada))})</span>`;
     if (!window.Swal) {
       return confirm(aprobar ? `¿Aprobar ${min} de horas extra?` : '¿Quitar la aprobación? Ese tiempo extra dejará de sumar a favor.');
     }
+    const html = `
+      <div class="hr-ap">
+        <div class="hr-ap__head">
+          <span class="hr-ap__ic ${aprobar ? '' : 'is-bad'}"><i class="fa-regular ${aprobar ? 'fa-clock' : 'fa-circle-xmark'}" aria-hidden="true"></i></span>
+          <h2 class="hr-ap__tit" id="hrApTit">${aprobar ? 'Aprobar horas extra' : 'Quitar aprobación'}</h2>
+        </div>
+        <p class="hr-ap__nombre">${esc(tipoTitulo(r.Trabajador))}</p>
+        <p class="hr-ap__fecha"><i class="fa-regular fa-calendar" aria-hidden="true"></i> ${esc(fechaLarga(r.Fecha).completa)}</p>
+        <div class="hr-ap__caja">
+          <div class="hr-ap__cols">
+            <div><span>Salida programada</span><b>${esc(hora(r.HoraSalidaProgramada) || '—')}</b></div>
+            <div><span>Salida registrada</span><b>${esc(hora(r.UltimaMarca) || '—')}</b></div>
+          </div>
+          <div class="hr-ap__total"><span>Tiempo adicional</span><b class="${aprobar ? 'is-ok' : 'is-bad'}">${aprobar ? '+' : '−'}${esc(min)}</b></div>
+        </div>
+        <p class="hr-ap__info"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> ${aprobar ? 'Se añadirá al balance de horas del trabajador.' : 'Dejará de sumar al balance de horas del trabajador.'}</p>
+      </div>`;
     const res = await Swal.fire({
-      title: aprobar ? '¿Aprobar horas extra?' : '¿Quitar la aprobación?',
-      html: `${quien}<div class="hr-swal-min ${aprobar ? 'is-ok' : 'is-bad'}">${aprobar ? '+' : '−'}${esc(min)}</div>` +
-        (aprobar ? 'Este tiempo sumará a su saldo a favor.' : 'Este tiempo dejará de sumar a su saldo a favor.'),
-      icon: aprobar ? 'question' : 'warning',
+      html,
+      showCloseButton: true,
       showCancelButton: true,
-      confirmButtonText: aprobar ? '<i class="fa-solid fa-check"></i> Sí, aprobar' : '<i class="fa-solid fa-rotate-left"></i> Sí, quitar',
+      confirmButtonText: aprobar ? '<i class="fa-solid fa-check"></i> Aprobar horas' : '<i class="fa-solid fa-rotate-left"></i> Quitar aprobación',
       cancelButtonText: 'Cancelar',
       reverseButtons: true,
       focusCancel: !aprobar,
-      customClass: { popup: 'hr-swal', confirmButton: aprobar ? 'hr-swal-ok' : 'hr-swal-bad', cancelButton: 'hr-swal-cancel' },
-      buttonsStyling: false
+      buttonsStyling: false,
+      width: 460,
+      customClass: { popup: 'hr-swal hr-swal--ap', htmlContainer: 'hr-swal__html', actions: 'hr-swal__acciones',
+        confirmButton: aprobar ? 'hr-swal-verde' : 'hr-swal-bad', cancelButton: 'hr-swal-cancel', closeButton: 'hr-swal__cerrar' },
+      didOpen: (popup) => popup.setAttribute('aria-labelledby', 'hrApTit')
     });
     return res.isConfirmed;
   }
@@ -2149,8 +2184,19 @@
       renderPanel();
       $('hrDrawerTabla').scrollTop = 0;
     });
+    // "Revisar pendientes": muestra solo los dias con extra por aprobar
+    $('hrDrawerStats').addEventListener('click', (e) => {
+      if (!e.target.closest('[data-ver-pendientes]')) return;
+      state.panel.filtro = 'aprobar';
+      renderPanel();
+      $('hrDrawerTabla').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
 
-    $('btnHrExportar').addEventListener('click', exportarExcel);
+    $('btnHrExportar').addEventListener('click', () => exportarExcel());
+    $('hrDrawerExportar').addEventListener('click', () => {
+      const filas = state.rows.filter((r) => r.DNI === state.panel.dni);
+      if (filas.length) exportarExcel(filas);
+    });
 
     // Pestaña Saldos: filtro, orden y recuadros de totales
     $('hrSaldosTot').addEventListener('click', (e) => {
