@@ -1409,8 +1409,10 @@
     return {
       falta: $('hrAjFalta').checked, tardanza: $('hrAjTardanza').checked,
       salida: $('hrAjSalida').checked, extra: $('hrAjExtra').checked,
-      entrada: $('hrAjEntrada').value || '', salidaHora: $('hrAjSalidaHora').value || '',
-      usaDesde: $('hrAjUsaDesde').value || '', usaHasta: $('hrAjUsaHasta').value || ''
+      entrada: $('hrAjHorarioOn').checked ? $('hrAjEntrada').value || '' : '',
+      salidaHora: $('hrAjHorarioOn').checked ? $('hrAjSalidaHora').value || '' : '',
+      usaDesde: $('hrAjUsaOn').checked ? $('hrAjUsaDesde').value || '' : '',
+      usaHasta: $('hrAjUsaOn').checked ? $('hrAjUsaHasta').value || '' : ''
     };
   }
 
@@ -1428,26 +1430,26 @@
     const op = opcionesAjuste();
     const soloHorario = metricasDia(simularAjuste(r, { entrada: op.entrada, salidaHora: op.salidaHora }));
     const base = filaBase(r);
-    const fila = (id, visible, minTxt, detalle) => {
-      const chk = $(id);
-      const mostrar = visible || chk.checked;
+    const fila = (id, visible, txt) => {
+      const mostrar = visible || $(id).checked;
       $(id + 'Fila').hidden = !mostrar;
-      $(id + 'Min').textContent = minTxt ? '· ' + minTxt : '';
-      if (detalle && $(id + 'Txt')) $(id + 'Txt').textContent = detalle;
-      return mostrar;
+      $(id + 'Fila').classList.toggle('is-on', $(id).checked);
+      $(id + 'Min').textContent = txt || '';
     };
     const llego = hora(base.PrimeraMarca);
     const salio = num(base.CantidadMarcas) > 1 ? hora(base.UltimaMarca) : '';
-    const visibles = [
-      fila('hrAjFalta', soloHorario.falta, soloHorario.falta ? 'sin marcas' : ''),
-      fila('hrAjTardanza', soloHorario.tarde > 0, soloHorario.tarde ? minutosTexto(soloHorario.tarde) : '',
-        llego ? `Llegó ${llego}. No se descuenta lo que llegó tarde.` : ''),
-      fila('hrAjSalida', soloHorario.salida > 0, soloHorario.salida ? minutosTexto(soloHorario.salida) : '',
-        salio ? `Salió ${salio}. No se descuenta lo que salió antes.` : ''),
-      fila('hrAjExtra', soloHorario.extra > 0, soloHorario.extra ? minutosTexto(soloHorario.extra) : '',
-        salio ? `Salió ${salio}. El tiempo que se quedó no suma a favor.` : '')
-    ].some(Boolean);
-    $('hrAjNada').hidden = visibles;
+    const salidaTotal = soloHorario.salida + soloHorario.usa;
+    fila('hrAjFalta', soloHorario.falta, 'No tiene marcas este día');
+    fila('hrAjTardanza', soloHorario.tarde > 0, `Llegó ${llego} · ${minutosTexto(soloHorario.tarde)} tarde`);
+    fila('hrAjSalida', salidaTotal > 0, `Salió ${salio} · ${minutosTexto(salidaTotal)} antes`);
+    fila('hrAjExtra', soloHorario.extra > 0, `Salió ${salio} · ${minutosTexto(soloHorario.extra)} extra`);
+    // Horas a favor: si ya se toman solas (papeleta de vacaciones) no se ofrece
+    const auto = usoSaldoVacaciones(base);
+    $('hrAjUsaFila').hidden = !!auto.min && !$('hrAjUsaOn').checked;
+    $('hrAjUsaFila').classList.toggle('is-on', $('hrAjUsaOn').checked);
+    $('hrAjHorarioFila').classList.toggle('is-on', $('hrAjHorarioOn').checked);
+    $('hrAjUsaCampos').hidden = !$('hrAjUsaOn').checked;
+    $('hrAjHorarioCampos').hidden = !$('hrAjHorarioOn').checked;
 
     const antes = metricasDia(base);
     const despues = metricasDia(simularAjuste(r, op));
@@ -1466,9 +1468,13 @@
       ? (uh > ud ? `Se descuentan ${minutosTexto(uh - ud)} de su saldo` : '"Hasta" debe ser mayor que "desde"')
       : '';
     const igual = JSON.stringify(antes) === JSON.stringify(despues);
+    const clase = (m) => (m.saldo < 0 ? 'is-bad' : m.saldo > 0 ? 'is-ok' : '');
     $('hrAjPreview').innerHTML = `
-      <div><span>Sin ajuste</span><strong>${esc(saldoTexto(antes.saldo))}</strong><small>${esc(partes(antes))}</small></div>
-      <div class="${igual ? '' : 'is-cambio'}"><span>Con este ajuste</span><strong>${esc(saldoTexto(despues.saldo))}</strong><small>${esc(igual ? 'Sin cambios todavía' : partes(despues))}</small></div>`;
+      <div class="hr-aj-res">
+        <span>Este día</span><strong class="${clase(antes)}">${esc(saldoTexto(antes.saldo))}</strong>
+        ${igual ? '' : `<i class="fa-solid fa-arrow-right" aria-hidden="true"></i><strong class="${clase(despues)}">${esc(saldoTexto(despues.saldo))}</strong>`}
+      </div>
+      <small>${esc(igual ? partes(antes) : partes(despues))}</small>`;
   }
 
   // Marcas del dia ya clasificadas y botones para ver las papeletas.
@@ -1510,8 +1516,11 @@
     $('hrAjExtra').checked = !!a.NoContarExtra;
     $('hrAjEntrada').value = a.HoraEntrada || '';
     $('hrAjSalidaHora').value = a.HoraSalida || '';
-    $('hrAjUsaDesde').value = a.UsaSaldoDesde || '';
-    $('hrAjUsaHasta').value = a.UsaSaldoHasta || '';
+    $('hrAjHorarioOn').checked = !!(a.HoraEntrada || a.HoraSalida);
+    $('hrAjUsaOn').checked = !!(a.UsaSaldoDesde && a.UsaSaldoHasta);
+    // Rango sugerido: desde que salio hasta su hora de salida
+    $('hrAjUsaDesde').value = a.UsaSaldoDesde || (num(r.CantidadMarcas) > 1 ? hora(r.UltimaMarca) : '');
+    $('hrAjUsaHasta').value = a.UsaSaldoHasta || hora(r.HoraSalidaProgramada) || '';
     $('hrAjMotivo').value = a.Motivo || '';
     $('hrAjQuitar').hidden = !r.Ajuste;
     $('hrAjError').hidden = true;
@@ -1543,10 +1552,10 @@
       noContarTardanza: $('hrAjTardanza').checked,
       noContarSalida: $('hrAjSalida').checked,
       noContarExtra: $('hrAjExtra').checked,
-      horaEntrada: $('hrAjEntrada').value || null,
-      horaSalida: $('hrAjSalidaHora').value || null,
-      usaSaldoDesde: $('hrAjUsaDesde').value || null,
-      usaSaldoHasta: $('hrAjUsaHasta').value || null,
+      horaEntrada: ($('hrAjHorarioOn').checked && $('hrAjEntrada').value) || null,
+      horaSalida: ($('hrAjHorarioOn').checked && $('hrAjSalidaHora').value) || null,
+      usaSaldoDesde: ($('hrAjUsaOn').checked && $('hrAjUsaDesde').value) || null,
+      usaSaldoHasta: ($('hrAjUsaOn').checked && $('hrAjUsaHasta').value) || null,
       motivo: $('hrAjMotivo').value.trim()
     };
     if (!!body.usaSaldoDesde !== !!body.usaSaldoHasta) {
@@ -1559,7 +1568,7 @@
     }
     if (!body.noContarFalta && !body.noContarTardanza && !body.noContarSalida && !body.noContarExtra &&
       !body.horaEntrada && !body.horaSalida && !body.usaSaldoDesde) {
-      errorAjuste('Elige al menos una opción, corrige el horario o indica las horas a favor usadas.');
+      errorAjuste('Elige qué quieres hacer con este día.');
       return;
     }
     if (body.motivo.length < 5) {
@@ -1982,7 +1991,7 @@
     $('hrAjQuitar').addEventListener('click', quitarAjuste);
     ['hrAjFalta', 'hrAjTardanza', 'hrAjSalida', 'hrAjExtra', 'hrAjEntrada', 'hrAjSalidaHora', 'hrAjUsaDesde', 'hrAjUsaHasta', 'hrAjMotivo']
       .forEach((id) => $(id).addEventListener('input', () => { $('hrAjError').hidden = true; }));
-    ['hrAjFalta', 'hrAjTardanza', 'hrAjSalida', 'hrAjExtra', 'hrAjEntrada', 'hrAjSalidaHora', 'hrAjUsaDesde', 'hrAjUsaHasta']
+    ['hrAjFalta', 'hrAjTardanza', 'hrAjSalida', 'hrAjExtra', 'hrAjUsaOn', 'hrAjHorarioOn', 'hrAjEntrada', 'hrAjSalidaHora', 'hrAjUsaDesde', 'hrAjUsaHasta']
       .forEach((id) => $(id).addEventListener('change', actualizarAjuste));
     $('hrAjChips').addEventListener('click', (e) => {
       const chip = e.target.closest('[data-motivo]');

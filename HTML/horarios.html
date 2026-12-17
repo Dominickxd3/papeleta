@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="../css/base/reset.css">
   <link rel="stylesheet" href="../css/layout/sidebar.css">
   <link rel="stylesheet" href="../css/layout/topbar.css">
-  <link rel="stylesheet" href="../css/pages/horarios.page.css?v=20261217-filtros">
+  <link rel="stylesheet" href="../css/pages/horarios.page.css?v=20261217-ajuste">
 </head>
 <body>
   <script>
@@ -335,30 +335,23 @@
         <div class="hr-aj-dia" id="hrAjDia"></div>
 
         <fieldset class="hr-aj-group">
-          <legend>Qué no debe contar este día</legend>
-          <label class="hr-check" id="hrAjFaltaFila"><input type="checkbox" id="hrAjFalta"><span><b>Falta <em class="hr-aj-min" id="hrAjFaltaMin"></em></b><small>No vino, pero está justificado.</small></span></label>
-          <label class="hr-check" id="hrAjTardanzaFila"><input type="checkbox" id="hrAjTardanza"><span><b>Tardanza <em class="hr-aj-min" id="hrAjTardanzaMin"></em></b><small id="hrAjTardanzaTxt">No se descuenta lo que llegó tarde.</small></span></label>
-          <label class="hr-check" id="hrAjSalidaFila"><input type="checkbox" id="hrAjSalida"><span><b>Salida antes de hora <em class="hr-aj-min" id="hrAjSalidaMin"></em></b><small id="hrAjSalidaTxt">No se descuenta lo que salió antes.</small></span></label>
-          <label class="hr-check" id="hrAjExtraFila"><input type="checkbox" id="hrAjExtra"><span><b>Tiempo extra <em class="hr-aj-min" id="hrAjExtraMin"></em></b><small id="hrAjExtraTxt">El tiempo que se quedó no suma a favor.</small></span></label>
-          <p class="hr-sub" id="hrAjNada" hidden>Este día no tiene falta, tardanza, salida antes ni tiempo extra que ajustar. Si el horario de SIGA no es el correcto, corrígelo abajo.</p>
-        </fieldset>
-
-        <fieldset class="hr-aj-group">
-          <legend>Horario correcto de ese día <small>(opcional, si el de SIGA no concuerda)</small></legend>
-          <div class="hr-aj-horas">
-            <label class="hr-field"><span>Entrada</span><input type="time" id="hrAjEntrada"></label>
-            <label class="hr-field"><span>Salida</span><input type="time" id="hrAjSalidaHora"></label>
+          <legend>¿Qué quieres hacer?</legend>
+          <div class="hr-aj-opciones">
+            <label class="hr-aj-op" id="hrAjFaltaFila"><input type="checkbox" id="hrAjFalta"><span><b>Justificar la falta</b><small id="hrAjFaltaMin"></small></span></label>
+            <label class="hr-aj-op" id="hrAjTardanzaFila"><input type="checkbox" id="hrAjTardanza"><span><b>No descontar la tardanza</b><small id="hrAjTardanzaMin"></small></span></label>
+            <label class="hr-aj-op" id="hrAjSalidaFila"><input type="checkbox" id="hrAjSalida"><span><b>No descontar la salida antes</b><small id="hrAjSalidaMin"></small></span></label>
+            <label class="hr-aj-op" id="hrAjExtraFila"><input type="checkbox" id="hrAjExtra"><span><b>No sumar el tiempo extra</b><small id="hrAjExtraMin"></small></span></label>
+            <label class="hr-aj-op" id="hrAjUsaFila"><input type="checkbox" id="hrAjUsaOn"><span><b>Usar sus horas a favor</b><small id="hrAjUsaTxt">Descontar un rango de su saldo</small></span></label>
+            <label class="hr-aj-op" id="hrAjHorarioFila"><input type="checkbox" id="hrAjHorarioOn"><span><b>Corregir el horario</b><small>Si el de SIGA no es el correcto</small></span></label>
           </div>
-        </fieldset>
-
-        <fieldset class="hr-aj-group">
-          <legend>Usar horas a favor <small>(opcional)</small></legend>
-          <p class="hr-sub">Si salió antes usando su tiempo extra acumulado, indica el rango. Esos minutos se descuentan de su saldo.
-            Ej.: su papeleta de vacaciones empieza a las 11:00, pero salió 09:32 → de 09:30 a 11:00.</p>
-          <div class="hr-aj-horas">
+          <div class="hr-aj-extra" id="hrAjUsaCampos" hidden>
             <label class="hr-field"><span>Desde</span><input type="time" id="hrAjUsaDesde"></label>
             <label class="hr-field"><span>Hasta</span><input type="time" id="hrAjUsaHasta"></label>
             <p class="hr-aj-usa" id="hrAjUsaMin" aria-live="polite"></p>
+          </div>
+          <div class="hr-aj-extra" id="hrAjHorarioCampos" hidden>
+            <label class="hr-field"><span>Entrada</span><input type="time" id="hrAjEntrada"></label>
+            <label class="hr-field"><span>Salida</span><input type="time" id="hrAjSalidaHora"></label>
           </div>
         </fieldset>
 
@@ -419,7 +412,7 @@
   <script src="../js/api/api-client.js"></script>
   <script src="../js/api/auth.api.js"></script>
   <script src="../js/utils/horarios-marcaciones.js?v=20261217-antesbreak"></script>
-  <script src="../js/controllers/horarios.controller.js?v=20261217-balance"></script>
+  <script src="../js/controllers/horarios.controller.js?v=20261217-ajuste"></script>
   <script src="../js/sidebar.js"></script>
 </body>
 </html>
