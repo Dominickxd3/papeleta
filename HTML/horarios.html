@@ -341,8 +341,13 @@
             <label class="hr-aj-op" id="hrAjTardanzaFila"><input type="checkbox" id="hrAjTardanza"><span><b>No descontar la tardanza</b><small id="hrAjTardanzaMin"></small></span></label>
             <label class="hr-aj-op" id="hrAjSalidaFila"><input type="checkbox" id="hrAjSalida"><span><b>No descontar la salida antes</b><small id="hrAjSalidaMin"></small></span></label>
             <label class="hr-aj-op" id="hrAjExtraFila"><input type="checkbox" id="hrAjExtra"><span><b>No sumar el tiempo extra</b><small id="hrAjExtraMin"></small></span></label>
+            <label class="hr-aj-op" id="hrAjMarcaFila"><input type="checkbox" id="hrAjMarcaOn"><span><b>Registrar marca olvidada</b><small id="hrAjMarcaTxt">Hora real en que entró o salió</small></span></label>
             <label class="hr-aj-op" id="hrAjUsaFila"><input type="checkbox" id="hrAjUsaOn"><span><b>Usar sus horas a favor</b><small id="hrAjUsaTxt">Descontar un rango de su saldo</small></span></label>
             <label class="hr-aj-op" id="hrAjHorarioFila"><input type="checkbox" id="hrAjHorarioOn"><span><b>Corregir el horario</b><small>Si el de SIGA no es el correcto</small></span></label>
+          </div>
+          <div class="hr-aj-extra" id="hrAjMarcaCampos" hidden>
+            <label class="hr-field"><span>Entró a las</span><input type="time" id="hrAjMarcaEntrada"></label>
+            <label class="hr-field"><span>Salió a las</span><input type="time" id="hrAjMarcaSalida"></label>
           </div>
           <div class="hr-aj-extra" id="hrAjUsaCampos" hidden>
             <label class="hr-field"><span>Desde</span><input type="time" id="hrAjUsaDesde"></label>
@@ -412,7 +417,7 @@
   <script src="../js/api/api-client.js"></script>
   <script src="../js/api/auth.api.js"></script>
   <script src="../js/utils/horarios-marcaciones.js?v=20261217-breaktramo"></script>
-  <script src="../js/controllers/horarios.controller.js?v=20261217-breaktramo"></script>
+  <script src="../js/controllers/horarios.controller.js?v=20261217-marca"></script>
   <script src="../js/sidebar.js"></script>
 </body>
 </html>

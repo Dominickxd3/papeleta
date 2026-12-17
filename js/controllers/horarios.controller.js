@@ -1370,6 +1370,9 @@
     if (a.NoContarExtra) que.push('tiempo extra');
     const partes = [];
     if (que.length) partes.push(`no cuenta: ${que.join(', ')}`);
+    if (a.MarcaEntrada || a.MarcaSalida) {
+      partes.push(`marca registrada: ${[a.MarcaEntrada ? `entrada ${a.MarcaEntrada}` : '', a.MarcaSalida ? `salida ${a.MarcaSalida}` : ''].filter(Boolean).join(' y ')}`);
+    }
     if (a.HoraEntrada || a.HoraSalida) partes.push(`horario corregido ${a.HoraEntrada || '—'} – ${a.HoraSalida || '—'} (era ${a.HorarioOriginal.replace('-', ' – ')})`);
     if (a.UsaSaldoDesde && a.UsaSaldoHasta) {
       const min = aMinutos(a.UsaSaldoHasta) - aMinutos(a.UsaSaldoDesde);
@@ -1390,23 +1393,42 @@
       HoraEntradaProgramada: e || r.HoraEntradaProgramada,
       HoraSalidaProgramada: s || r.HoraSalidaProgramada,
       MinutosTarde: a.MinutosTardeOriginal ?? r.MinutosTarde,
-      MinutosSalidaAntes: a.MinutosSalidaAntesOriginal ?? r.MinutosSalidaAntes
+      MinutosSalidaAntes: a.MinutosSalidaAntesOriginal ?? r.MinutosSalidaAntes,
+      ...(a.MarcasOriginal || {})
     };
+  }
+
+  // Marca olvidada: mismas reglas que el servidor (aplicarMarcas en horarios.routes.js).
+  function aplicarMarcasFila(d, entrada, salida) {
+    let marcas = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => aMinutos(d['Marca' + i])).filter((m) => m !== null);
+    const e = aMinutos(entrada);
+    const sa = aMinutos(salida);
+    if (e !== null) marcas = [e, ...marcas.filter((m) => m > e)];
+    if (sa !== null) marcas = [...marcas.filter((m) => m < sa), sa];
+    marcas = [...new Set(marcas)].sort((a, b) => a - b).slice(0, 8);
+    for (let i = 1; i <= 8; i += 1) d['Marca' + i] = marcas[i - 1] !== undefined ? hhmm(marcas[i - 1]) : null;
+    d.CantidadMarcas = marcas.length;
+    d.PrimeraMarca = marcas.length ? hhmm(marcas[0]) : null;
+    d.UltimaMarca = marcas.length > 1 ? hhmm(marcas[marcas.length - 1]) : null;
+    if (marcas.length) d.SinMarcas = 'NO';
   }
 
   // Aplica en el navegador las mismas reglas que el servidor al guardar un ajuste.
   function simularAjuste(r, op) {
     const base = filaBase(r);
-    if (!(op.falta || op.tardanza || op.salida || op.extra || op.entrada || op.salidaHora || (op.usaDesde && op.usaHasta))) return base;
+    if (!(op.falta || op.tardanza || op.salida || op.extra || op.entrada || op.salidaHora || (op.usaDesde && op.usaHasta) ||
+      op.marcaEntrada || op.marcaSalida)) return base;
     const d = { ...base, Ajuste: {
       NoContarFalta: !!op.falta, NoContarTardanza: !!op.tardanza, NoContarSalida: !!op.salida, NoContarExtra: !!op.extra,
       HoraEntrada: op.entrada || null, HoraSalida: op.salidaHora || null,
       UsaSaldoDesde: op.usaDesde || null, UsaSaldoHasta: op.usaHasta || null,
+      MarcaEntrada: op.marcaEntrada || null, MarcaSalida: op.marcaSalida || null,
       HorarioOriginal: `${hora(base.HoraEntradaProgramada)}-${hora(base.HoraSalidaProgramada)}`
     } };
+    if (op.marcaEntrada || op.marcaSalida) aplicarMarcasFila(d, op.marcaEntrada, op.marcaSalida);
     if (op.entrada) d.HoraEntradaProgramada = op.entrada;
     if (op.salidaHora) d.HoraSalidaProgramada = op.salidaHora;
-    if (op.entrada || op.salidaHora) {
+    if (op.entrada || op.salidaHora || op.marcaEntrada || op.marcaSalida) {
       const E = aMinutos(d.HoraEntradaProgramada);
       const S = aMinutos(d.HoraSalidaProgramada);
       const P = aMinutos(d.PrimeraMarca);
@@ -1436,7 +1458,9 @@
       entrada: $('hrAjHorarioOn').checked ? $('hrAjEntrada').value || '' : '',
       salidaHora: $('hrAjHorarioOn').checked ? $('hrAjSalidaHora').value || '' : '',
       usaDesde: $('hrAjUsaOn').checked ? $('hrAjUsaDesde').value || '' : '',
-      usaHasta: $('hrAjUsaOn').checked ? $('hrAjUsaHasta').value || '' : ''
+      usaHasta: $('hrAjUsaOn').checked ? $('hrAjUsaHasta').value || '' : '',
+      marcaEntrada: $('hrAjMarcaOn').checked ? $('hrAjMarcaEntrada').value || '' : '',
+      marcaSalida: $('hrAjMarcaOn').checked ? $('hrAjMarcaSalida').value || '' : ''
     };
   }
 
@@ -1452,7 +1476,8 @@
     const r = ajusteEnEdicion;
     if (!r) return;
     const op = opcionesAjuste();
-    const soloHorario = metricasDia(simularAjuste(r, { entrada: op.entrada, salidaHora: op.salidaHora }));
+    const soloHorario = metricasDia(simularAjuste(r, { entrada: op.entrada, salidaHora: op.salidaHora,
+      marcaEntrada: op.marcaEntrada, marcaSalida: op.marcaSalida }));
     const base = filaBase(r);
     const fila = (id, visible, txt) => {
       const mostrar = visible || $(id).checked;
@@ -1474,9 +1499,18 @@
     $('hrAjHorarioFila').classList.toggle('is-on', $('hrAjHorarioOn').checked);
     $('hrAjUsaCampos').hidden = !$('hrAjUsaOn').checked;
     $('hrAjHorarioCampos').hidden = !$('hrAjHorarioOn').checked;
+    $('hrAjMarcaFila').classList.toggle('is-on', $('hrAjMarcaOn').checked);
+    $('hrAjMarcaCampos').hidden = !$('hrAjMarcaOn').checked;
+    const bm = filaBase(r);
+    const sinSalida = num(bm.CantidadMarcas) < 2;
+    $('hrAjMarcaTxt').textContent = num(bm.CantidadMarcas) === 0 ? 'No tiene marcas: registra entrada y salida'
+      : sinSalida ? `Solo marcó ${hora(bm.PrimeraMarca)}: registra la que falta` : 'Hora real en que entró o salió';
 
     const antes = metricasDia(base);
-    const despues = metricasDia(simularAjuste(r, op));
+    const filaDespues = simularAjuste(r, op);
+    const despues = metricasDia(filaDespues);
+    const marcasTxt = (d) => [1, 2, 3, 4, 5, 6, 7, 8].map((i) => hora(d['Marca' + i])).filter(Boolean).join(' · ') || 'sin marcas';
+    const cambioMarcas = marcasTxt(base) !== marcasTxt(filaDespues);
     const partes = (m) => [
       m.falta ? 'falta' : '',
       m.tarde ? `tardanza ${minutosTexto(m.tarde)}` : '',
@@ -1498,7 +1532,8 @@
         <span>Este día</span><strong class="${clase(antes)}">${esc(saldoTexto(antes.saldo))}</strong>
         ${igual ? '' : `<i class="fa-solid fa-arrow-right" aria-hidden="true"></i><strong class="${clase(despues)}">${esc(saldoTexto(despues.saldo))}</strong>`}
       </div>
-      <small>${esc(igual ? partes(antes) : partes(despues))}</small>`;
+      <small>${esc(igual ? partes(antes) : partes(despues))}</small>
+      ${cambioMarcas ? `<small>Marcas: ${esc(marcasTxt(base))} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i> <b>${esc(marcasTxt(filaDespues))}</b></small>` : ''}`;
   }
 
   // Marcas del dia ya clasificadas y botones para ver las papeletas.
@@ -1538,8 +1573,12 @@
     $('hrAjTardanza').checked = !!a.NoContarTardanza;
     $('hrAjSalida').checked = !!a.NoContarSalida;
     $('hrAjExtra').checked = !!a.NoContarExtra;
-    $('hrAjEntrada').value = a.HoraEntrada || '';
-    $('hrAjSalidaHora').value = a.HoraSalida || '';
+    const original = filaBase(r);
+    $('hrAjEntrada').value = a.HoraEntrada || hora(original.HoraEntradaProgramada) || '';
+    $('hrAjSalidaHora').value = a.HoraSalida || hora(original.HoraSalidaProgramada) || '';
+    $('hrAjMarcaOn').checked = !!(a.MarcaEntrada || a.MarcaSalida);
+    $('hrAjMarcaEntrada').value = a.MarcaEntrada || hora(original.PrimeraMarca) || '';
+    $('hrAjMarcaSalida').value = a.MarcaSalida || (num(original.CantidadMarcas) > 1 ? hora(original.UltimaMarca) : '');
     $('hrAjHorarioOn').checked = !!(a.HoraEntrada || a.HoraSalida);
     $('hrAjUsaOn').checked = !!(a.UsaSaldoDesde && a.UsaSaldoHasta);
     // Rango sugerido: desde que salio hasta su hora de salida
@@ -1580,8 +1619,22 @@
       horaSalida: ($('hrAjHorarioOn').checked && $('hrAjSalidaHora').value) || null,
       usaSaldoDesde: ($('hrAjUsaOn').checked && $('hrAjUsaDesde').value) || null,
       usaSaldoHasta: ($('hrAjUsaOn').checked && $('hrAjUsaHasta').value) || null,
+      marcaEntrada: ($('hrAjMarcaOn').checked && $('hrAjMarcaEntrada').value) || null,
+      marcaSalida: ($('hrAjMarcaOn').checked && $('hrAjMarcaSalida').value) || null,
       motivo: $('hrAjMotivo').value.trim()
     };
+    // Lo que quedo igual a SIGA no es un ajuste
+    const orig = filaBase(r);
+    const horarioIgual = $('hrAjHorarioOn').checked &&
+      (body.horaEntrada || '') === hora(orig.HoraEntradaProgramada) && (body.horaSalida || '') === hora(orig.HoraSalidaProgramada);
+    if (body.horaEntrada === hora(orig.HoraEntradaProgramada)) body.horaEntrada = null;
+    if (body.horaSalida === hora(orig.HoraSalidaProgramada)) body.horaSalida = null;
+    if (body.marcaEntrada && body.marcaEntrada === hora(orig.PrimeraMarca)) body.marcaEntrada = null;
+    if (body.marcaSalida && num(orig.CantidadMarcas) > 1 && body.marcaSalida === hora(orig.UltimaMarca)) body.marcaSalida = null;
+    if (body.marcaEntrada && body.marcaSalida && aMinutos(body.marcaSalida) <= aMinutos(body.marcaEntrada)) {
+      errorAjuste('La hora de salida debe ser mayor que la de entrada.');
+      return;
+    }
     if (!!body.usaSaldoDesde !== !!body.usaSaldoHasta) {
       errorAjuste('Para usar horas a favor indica "desde" y "hasta".');
       return;
@@ -1591,8 +1644,10 @@
       return;
     }
     if (!body.noContarFalta && !body.noContarTardanza && !body.noContarSalida && !body.noContarExtra &&
-      !body.horaEntrada && !body.horaSalida && !body.usaSaldoDesde) {
-      errorAjuste('Elige qué quieres hacer con este día.');
+      !body.horaEntrada && !body.horaSalida && !body.usaSaldoDesde && !body.marcaEntrada && !body.marcaSalida) {
+      errorAjuste(horarioIgual
+        ? 'El horario que pusiste es igual al de SIGA: no cambia nada. Si olvidó marcar, usa "Registrar marca olvidada".'
+        : 'Elige qué quieres hacer con este día.');
       return;
     }
     if (body.motivo.length < 5) {
@@ -2015,8 +2070,11 @@
     $('hrAjQuitar').addEventListener('click', quitarAjuste);
     ['hrAjFalta', 'hrAjTardanza', 'hrAjSalida', 'hrAjExtra', 'hrAjEntrada', 'hrAjSalidaHora', 'hrAjUsaDesde', 'hrAjUsaHasta', 'hrAjMotivo']
       .forEach((id) => $(id).addEventListener('input', () => { $('hrAjError').hidden = true; }));
-    ['hrAjFalta', 'hrAjTardanza', 'hrAjSalida', 'hrAjExtra', 'hrAjUsaOn', 'hrAjHorarioOn', 'hrAjEntrada', 'hrAjSalidaHora', 'hrAjUsaDesde', 'hrAjUsaHasta']
+    ['hrAjFalta', 'hrAjTardanza', 'hrAjSalida', 'hrAjExtra', 'hrAjUsaOn', 'hrAjHorarioOn', 'hrAjMarcaOn', 'hrAjEntrada', 'hrAjSalidaHora',
+      'hrAjUsaDesde', 'hrAjUsaHasta', 'hrAjMarcaEntrada', 'hrAjMarcaSalida']
       .forEach((id) => $(id).addEventListener('change', actualizarAjuste));
+    ['hrAjMarcaOn', 'hrAjMarcaEntrada', 'hrAjMarcaSalida', 'hrAjHorarioOn', 'hrAjUsaOn']
+      .forEach((id) => $(id).addEventListener('input', () => { $('hrAjError').hidden = true; }));
     $('hrAjChips').addEventListener('click', (e) => {
       const chip = e.target.closest('[data-motivo]');
       if (!chip) return;

@@ -188,6 +188,25 @@ function registerHorariosRoutes(app, deps) {
     return m ? Number(m[1]) * 60 + Number(m[2]) : null;
   };
 
+  // Marca olvidada: pone la hora real de entrada y/o salida en las marcas del
+  // dia (las marcas fuera de ese rango se descartan) y deja copia de las originales.
+  const CAMPOS_MARCAS = ['PrimeraMarca', 'UltimaMarca', 'Marca1', 'Marca2', 'Marca3', 'Marca4',
+    'Marca5', 'Marca6', 'Marca7', 'Marca8', 'CantidadMarcas', 'SinMarcas'];
+  function aplicarMarcas(r, entrada, salida) {
+    const hh = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    let marcas = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => aMin(r['Marca' + i])).filter((m) => m !== null);
+    const e = aMin(entrada);
+    const sa = aMin(salida);
+    if (e !== null) marcas = [e, ...marcas.filter((m) => m > e)];
+    if (sa !== null) marcas = [...marcas.filter((m) => m < sa), sa];
+    marcas = [...new Set(marcas)].sort((a, b) => a - b).slice(0, 8);
+    for (let i = 1; i <= 8; i += 1) r['Marca' + i] = marcas[i - 1] !== undefined ? hh(marcas[i - 1]) : null;
+    r.CantidadMarcas = marcas.length;
+    r.PrimeraMarca = marcas.length ? hh(marcas[0]) : null;
+    r.UltimaMarca = marcas.length > 1 ? hh(marcas[marcas.length - 1]) : null;
+    r.SinMarcas = marcas.length ? 'NO' : r.SinMarcas;
+  }
+
   // Aplica los ajustes activos a las filas: cambia el horario del dia y
   // anula tardanza / salida antes; la falta y el tiempo extra los resuelve
   // la pantalla con los indicadores del ajuste.
@@ -199,7 +218,7 @@ function registerHorariosRoutes(app, deps) {
       .query(`
         SELECT IdAjuste, LTRIM(RTRIM(DNI)) AS DNI, CONVERT(char(10), Fecha, 23) AS Fecha,
                NoContarFalta, NoContarTardanza, NoContarSalida, NoContarExtra,
-               HoraEntrada, HoraSalida, UsaSaldoDesde, UsaSaldoHasta,
+               HoraEntrada, HoraSalida, UsaSaldoDesde, UsaSaldoHasta, MarcaEntrada, MarcaSalida,
                Motivo, UsuarioRegistro, FechaRegistro, UsuarioModifica, FechaModifica
         FROM dbo.TBL_GGHH_HorarioAjuste
         WHERE Activo = 1 AND Fecha >= @Desde AND Fecha <= @Hasta
@@ -220,6 +239,9 @@ function registerHorariosRoutes(app, deps) {
         HoraSalida: a.HoraSalida ? a.HoraSalida.trim() : null,
         UsaSaldoDesde: a.UsaSaldoDesde ? a.UsaSaldoDesde.trim() : null,
         UsaSaldoHasta: a.UsaSaldoHasta ? a.UsaSaldoHasta.trim() : null,
+        MarcaEntrada: a.MarcaEntrada ? a.MarcaEntrada.trim() : null,
+        MarcaSalida: a.MarcaSalida ? a.MarcaSalida.trim() : null,
+        MarcasOriginal: Object.fromEntries(CAMPOS_MARCAS.map((c) => [c, r[c]])),
         Motivo: a.Motivo,
         Usuario: a.UsuarioModifica || a.UsuarioRegistro,
         Fecha: a.FechaModifica || a.FechaRegistro,
@@ -230,10 +252,11 @@ function registerHorariosRoutes(app, deps) {
         MinutosSalidaAntesOriginal: Number(r.MinutosSalidaAntes) || 0
       };
 
-      // Horario corregido: recalcular tardanza y salida antes
+      // Marca olvidada y horario corregido: recalcular tardanza y salida antes
+      if (a.MarcaEntrada || a.MarcaSalida) aplicarMarcas(r, a.MarcaEntrada, a.MarcaSalida);
       if (a.HoraEntrada) r.HoraEntradaProgramada = a.HoraEntrada.trim();
       if (a.HoraSalida) r.HoraSalidaProgramada = a.HoraSalida.trim();
-      if (a.HoraEntrada || a.HoraSalida) {
+      if (a.HoraEntrada || a.HoraSalida || a.MarcaEntrada || a.MarcaSalida) {
         const E = aMin(r.HoraEntradaProgramada);
         const S = aMin(r.HoraSalidaProgramada);
         const P = aMin(r.PrimeraMarca);
@@ -308,6 +331,9 @@ function registerHorariosRoutes(app, deps) {
       // Usar horas a favor: rango del dia cubierto con su tiempo extra acumulado.
       const usaDesde = b.usaSaldoDesde ? String(b.usaSaldoDesde).trim() : null;
       const usaHasta = b.usaSaldoHasta ? String(b.usaSaldoHasta).trim() : null;
+      // Marca olvidada: hora real en que entro o salio.
+      const marcaEntrada = b.marcaEntrada ? String(b.marcaEntrada).trim() : null;
+      const marcaSalida = b.marcaSalida ? String(b.marcaSalida).trim() : null;
       const flags = {
         falta: !!b.noContarFalta,
         tardanza: !!b.noContarTardanza,
@@ -330,7 +356,12 @@ function registerHorariosRoutes(app, deps) {
       if (usaDesde && aMin(usaHasta) <= aMin(usaDesde)) {
         return res.status(400).json({ success: false, message: 'En horas a favor, "hasta" debe ser mayor que "desde"' });
       }
-      if (!flags.falta && !flags.tardanza && !flags.salida && !flags.extra && !horaEntrada && !horaSalida && !usaDesde) {
+      if (!horaOk(marcaEntrada) || !horaOk(marcaSalida)) return res.status(400).json({ success: false, message: 'Hora de marca inválida (usa HH:MM)' });
+      if (marcaEntrada && marcaSalida && aMin(marcaSalida) <= aMin(marcaEntrada)) {
+        return res.status(400).json({ success: false, message: 'La marca de salida debe ser mayor que la de entrada' });
+      }
+      if (!flags.falta && !flags.tardanza && !flags.salida && !flags.extra && !horaEntrada && !horaSalida && !usaDesde &&
+        !marcaEntrada && !marcaSalida) {
         return res.status(400).json({ success: false, message: 'Elige al menos un ajuste' });
       }
 
@@ -351,6 +382,8 @@ function registerHorariosRoutes(app, deps) {
         .input('HoraSalida', sql.Char(5), horaSalida)
         .input('UsaDesde', sql.Char(5), usaDesde)
         .input('UsaHasta', sql.Char(5), usaHasta)
+        .input('MarcaEntrada', sql.Char(5), marcaEntrada)
+        .input('MarcaSalida', sql.Char(5), marcaSalida)
         .input('Motivo', sql.NVarChar(300), motivo)
         .input('Usuario', sql.VarChar(80), usuario);
 
@@ -366,7 +399,8 @@ function registerHorariosRoutes(app, deps) {
           UPDATE dbo.TBL_GGHH_HorarioAjuste
              SET NoContarFalta = @Falta, NoContarTardanza = @Tardanza, NoContarSalida = @Salida, NoContarExtra = @Extra,
                  HoraEntrada = @HoraEntrada, HoraSalida = @HoraSalida,
-                 UsaSaldoDesde = @UsaDesde, UsaSaldoHasta = @UsaHasta, Motivo = @Motivo,
+                 UsaSaldoDesde = @UsaDesde, UsaSaldoHasta = @UsaHasta,
+                 MarcaEntrada = @MarcaEntrada, MarcaSalida = @MarcaSalida, Motivo = @Motivo,
                  UsuarioModifica = @Usuario, FechaModifica = GETDATE()
            WHERE IdAjuste = @Id`);
         id = anterior.IdAjuste;
@@ -374,14 +408,14 @@ function registerHorariosRoutes(app, deps) {
         const ins = await reqDb().query(`
           INSERT INTO dbo.TBL_GGHH_HorarioAjuste
             (DNI, Fecha, NoContarFalta, NoContarTardanza, NoContarSalida, NoContarExtra, HoraEntrada, HoraSalida,
-             UsaSaldoDesde, UsaSaldoHasta, Motivo, UsuarioRegistro)
+             UsaSaldoDesde, UsaSaldoHasta, MarcaEntrada, MarcaSalida, Motivo, UsuarioRegistro)
           OUTPUT INSERTED.IdAjuste
           VALUES (@DNI, @Fecha, @Falta, @Tardanza, @Salida, @Extra, @HoraEntrada, @HoraSalida,
-                  @UsaDesde, @UsaHasta, @Motivo, @Usuario)`);
+                  @UsaDesde, @UsaHasta, @MarcaEntrada, @MarcaSalida, @Motivo, @Usuario)`);
         id = ins.recordset?.[0]?.IdAjuste;
       }
 
-      const nuevo = { dni, fecha: isoDate(fecha), ...flags, horaEntrada, horaSalida, usaSaldoDesde: usaDesde, usaSaldoHasta: usaHasta, motivo };
+      const nuevo = { dni, fecha: isoDate(fecha), ...flags, horaEntrada, horaSalida, usaSaldoDesde: usaDesde, usaSaldoHasta: usaHasta, marcaEntrada, marcaSalida, motivo };
       await auditar(req, anterior ? 'EDITAR' : 'CREAR', id, anterior, nuevo, motivo);
       return res.json({ success: true, idAjuste: id, message: anterior ? 'Ajuste actualizado' : 'Ajuste registrado' });
     } catch (error) {
