@@ -1178,3 +1178,20 @@ body.dark #hrAjModal .hr-aj-op.is-on .hr-aj-op__ic { color: #0b1220; }
 .hr-aj-label small { font-weight: 500; color: var(--hr-muted); }
 .hr-ajuste__obs { display: inline-block; margin-top: 2px; color: var(--hr-text-2); }
 #hrAjModal .hr-aj-op[hidden] { display: none; }
+
+/* Impacto del ajuste v2 */
+#hrAjModal .hr-aj-preview { gap: 12px; padding: 16px; background: var(--hr-head); }
+.hr-imp__tit { font-size: .9rem; font-weight: 800; color: var(--hr-text); }
+#hrAjModal .hr-aj-preview > div.hr-imp__comp { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; }
+#hrAjModal .hr-aj-preview > div.hr-imp__comp > .hr-imp__caja { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid var(--hr-line); border-radius: 10px; background: var(--hr-card); }
+#hrAjModal .hr-aj-preview > div.hr-imp__comp > .hr-imp__caja.is-cambio { border-color: var(--hr-accent); box-shadow: 0 0 0 1px var(--hr-accent) inset; }
+.hr-imp__caja small { font-size: .74rem; font-weight: 600; color: var(--hr-muted); }
+#hrAjModal .hr-imp__caja strong { font-size: 1.05rem; font-weight: 800; color: var(--hr-text); }
+#hrAjModal .hr-imp__caja strong.is-ok { color: var(--hr-ok); }
+#hrAjModal .hr-imp__caja strong.is-bad { color: var(--hr-bad); }
+#hrAjModal .hr-imp__caja strong.is-igual { color: var(--hr-muted); }
+.hr-imp__flecha { color: var(--hr-faint); }
+#hrAjModal .hr-aj-preview > div.hr-imp__chips { display: flex; flex-wrap: wrap; gap: 6px; }
+#hrAjModal .hr-aj-preview .hr-imp-chip { padding: 3px 10px; border-radius: 999px; background: var(--hr-card); border: 1px solid var(--hr-line); font-size: .76rem; font-weight: 600; color: var(--hr-text-2); }
+.hr-imp__marcas { margin: 0; font-size: .8rem; color: var(--hr-text-2); }
+.hr-imp__nota { display: flex; align-items: center; gap: 6px; margin: 0; font-size: .8rem; font-weight: 600; color: var(--hr-warn); }

@@ -1571,13 +1571,20 @@
     const igual = JSON.stringify(antes) === JSON.stringify(despues);
     const clase = (m) => (m.saldo < 0 ? 'is-bad' : m.saldo > 0 ? 'is-ok' : '');
     const pendiente = extraPorAprobar(filaDespues) ? minutosExtraTolerado(filaDespues) : 0;
+    const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+    const detalle = (m) => partes(m) === 'sin descuentos' ? [] : partes(m).split(' · ');
+    const chips = (igual ? detalle(antes) : detalle(despues))
+      .map((t) => `<span class="hr-imp-chip">${esc(cap(t))}</span>`).join('');
     $('hrAjPreview').innerHTML = `
-      <div class="hr-aj-imp__tit"><i class="fa-regular fa-file-lines" aria-hidden="true"></i> Impacto del ajuste</div>
-      <div class="hr-aj-imp__fila"><span>Balance actual del día</span><strong class="${clase(antes)}">${esc(saldoTexto(antes.saldo))}</strong></div>
-      <div class="hr-aj-imp__fila"><span>Balance después del ajuste</span><strong class="${igual ? '' : clase(despues)}">${igual ? 'Sin cambios' : esc(saldoTexto(despues.saldo))}</strong></div>
-      <small class="hr-aj-imp__det">${esc(igual ? partes(antes) : partes(despues))}</small>
-      ${cambioMarcas ? `<small class="hr-aj-imp__det">Marcas: ${esc(marcasTxt(base))} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i> <b>${esc(marcasTxt(filaDespues))}</b></small>` : ''}
-      <p class="hr-aj-imp__nota">${pendiente ? `Hay ${esc(minutosTexto(pendiente))} extra pendientes de aprobación: se gestionan por separado.` : 'Las horas pendientes de aprobación se gestionan por separado.'}</p>`;
+      <div class="hr-imp__tit">Impacto en el balance del día</div>
+      <div class="hr-imp__comp">
+        <div class="hr-imp__caja"><small>Actual</small><strong class="${clase(antes)}">${esc(cap(saldoTexto(antes.saldo)))}</strong></div>
+        <i class="fa-solid fa-arrow-right hr-imp__flecha" aria-hidden="true"></i>
+        <div class="hr-imp__caja${igual ? '' : ' is-cambio'}"><small>Después del ajuste</small><strong class="${igual ? 'is-igual' : clase(despues)}">${igual ? 'Sin cambios' : esc(cap(saldoTexto(despues.saldo)))}</strong></div>
+      </div>
+      ${chips ? `<div class="hr-imp__chips">${chips}</div>` : ''}
+      ${cambioMarcas ? `<p class="hr-imp__marcas">Marcas: ${esc(marcasTxt(base))} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i> <b>${esc(marcasTxt(filaDespues))}</b></p>` : ''}
+      ${pendiente ? `<p class="hr-imp__nota"><i class="fa-regular fa-clock" aria-hidden="true"></i> ${esc(minutosTexto(pendiente))} extra por aprobar: se aprueban aparte, desde el historial.</p>` : ''}`;
   }
 
   // Marcas del dia ya clasificadas y botones para ver las papeletas.
@@ -1605,7 +1612,7 @@
         .map((n) => '<button type="button" class="hr-btn hr-btn--sm" data-pdf="' + esc(r.DNI) + '|' + esc(r.Fecha) + '|' + esc(n) + '">' +
           '<i class="fa-regular fa-file-pdf" aria-hidden="true"></i> Ver papeleta N° ' + esc(n) + '</button>').join('') + '</div>'
       : '';
-    return `${cabecera}<div class="hr-aj-marcas">${piezas.join('')}</div>${repetidas}${pdfs}`;
+    return `${cabecera}${pdfs}`;
   }
 
   function abrirAjuste(dni, fecha) {
@@ -1644,15 +1651,29 @@
     $('hrAjQuitar').hidden = !r.Ajuste;
     $('hrAjError').hidden = true;
     actualizarAjuste();
+    // El historial se oculta mientras se ajusta y vuelve al terminar
+    if (!$('hrDrawer').hidden) {
+      historialOculto = { scroll: $('hrDrawer').scrollTop, lista: $('hrDrawerTabla').scrollTop };
+      $('hrDrawer').hidden = true;
+      $('hrDrawerOverlay').hidden = true;
+    }
     $('hrAjModal').hidden = false;
     $('hrAjOverlay').hidden = false;
     $('hrAjMotivo').focus();
   }
 
+  let historialOculto = null;
   function cerrarAjuste() {
     ajusteEnEdicion = null;
     $('hrAjModal').hidden = true;
     $('hrAjOverlay').hidden = true;
+    if (historialOculto && state.panel.dni) {
+      $('hrDrawer').hidden = false;
+      $('hrDrawerOverlay').hidden = false;
+      $('hrDrawer').scrollTop = historialOculto.scroll;
+      $('hrDrawerTabla').scrollTop = historialOculto.lista;
+    }
+    historialOculto = null;
   }
 
   function errorAjuste(msg) {
