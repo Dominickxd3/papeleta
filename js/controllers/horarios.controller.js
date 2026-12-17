@@ -847,6 +847,31 @@
   // ---------- pestaña Saldos: quien me debe horas y a quien le debo ----------
   // Saldo acumulado de todo el personal (que el usuario puede ver) desde el
   // corte hasta la fecha "Hasta". Se carga mes por mes.
+  // Tras un cambio (ajuste, aprobacion, otro usuario) los saldos se recalculan
+  // en segundo plano y la tabla anterior sigue visible hasta tener los nuevos.
+  function refrescarSaldosTodos() {
+    const st = state.saldosTodos;
+    if (!st || st.estado !== 'ok') { state.saldosTodos = null; return; }
+    st.viejo = true;
+    if (state.vista === 'saldos') recalcularSaldosFondo();
+  }
+
+  async function recalcularSaldosFondo() {
+    const st = state.saldosTodos;
+    if (!st || !st.viejo || st.recalculando) return;
+    st.recalculando = true;
+    const hasta = st.hasta;
+    try {
+      const partes = await Promise.all(mesesDelRango(CORTE_SALDO, hasta).map(([a, b]) => filasDelTramo(a, b)));
+      if (state.saldosTodos !== st) return;
+      state.saldosTodos = { hasta, estado: 'ok', filas: [].concat(...partes) };
+    } catch (e) {
+      st.recalculando = false;
+      return;
+    }
+    if (state.vista === 'saldos') render();
+  }
+
   async function cargarSaldosTodos() {
     const hasta = $('hrHasta').value;
     if (!hasta || hasta < CORTE_SALDO) return;
@@ -914,6 +939,7 @@
       cargarSaldosTodos();
       return;
     }
+    if (st.viejo) recalcularSaldosFondo();
     if (st.estado === 'error') {
       $('hrSaldosTot').innerHTML = '';
       vacio(esc(st.mensaje));
@@ -1784,7 +1810,7 @@
       await handleResponse(response);
       cerrarAjuste();
       state.saldos.clear();
-      state.saldosTodos = null;
+      refrescarSaldosTodos();
       limpiarTramos();
       await cargar(true);
     } catch (error) {
@@ -1806,7 +1832,7 @@
       await handleResponse(response);
       cerrarAjuste();
       state.saldos.clear();
-      state.saldosTodos = null;
+      refrescarSaldosTodos();
       limpiarTramos();
       await cargar(true);
     } catch (error) {
@@ -2016,7 +2042,7 @@
       });
       await handleResponse(response);
       state.saldos.clear();
-      state.saldosTodos = null;
+      refrescarSaldosTodos();
       limpiarTramos();
       await cargar(true);
       if (fila) avisoExtra(aprobar, fila);
@@ -2156,7 +2182,7 @@
       if (!version) return;
       if (state.version && state.version !== version) {
         state.saldos.clear();
-        state.saldosTodos = null;
+        refrescarSaldosTodos();
         limpiarTramos();
         await cargar(true);
         if (state.vista === 'saldos') renderSaldos();
