@@ -216,12 +216,19 @@ function registerHorariosRoutes(app, deps) {
       .input('Desde', sql.Date, desde)
       .input('Hasta', sql.Date, hasta)
       .query(`
-        SELECT IdAjuste, LTRIM(RTRIM(DNI)) AS DNI, CONVERT(char(10), Fecha, 23) AS Fecha,
+        SELECT h.IdAjuste, LTRIM(RTRIM(h.DNI)) AS DNI, CONVERT(char(10), h.Fecha, 23) AS Fecha,
                NoContarFalta, NoContarTardanza, NoContarSalida, NoContarExtra,
                HoraEntrada, HoraSalida, UsaSaldoDesde, UsaSaldoHasta, MarcaEntrada, MarcaSalida, ExtraAprobado,
-               Motivo, UsuarioRegistro, FechaRegistro, UsuarioModifica, FechaModifica
-        FROM dbo.TBL_GGHH_HorarioAjuste
-        WHERE Activo = 1 AND Fecha >= @Desde AND Fecha <= @Hasta
+               Motivo, UsuarioRegistro, FechaRegistro, UsuarioModifica, FechaModifica,
+               ap.Usuario AS ExtraAprobadoPor, ap.NombreUsuario AS ExtraAprobadoNombre, ap.FechaHora AS ExtraAprobadoFecha
+        FROM dbo.TBL_GGHH_HorarioAjuste h
+        -- Quien aprobo el extra: ultima aprobacion registrada en la auditoria
+        OUTER APPLY (SELECT TOP 1 au.Usuario, au.NombreUsuario, au.FechaHora
+                       FROM dbo.TBL_AUDITORIA au
+                      WHERE h.ExtraAprobado = 1 AND au.Tabla = 'TBL_GGHH_HorarioAjuste'
+                        AND au.IdRegistro = h.IdAjuste AND au.Accion = 'APROBAR_EXTRA'
+                      ORDER BY au.FechaHora DESC) ap
+        WHERE h.Activo = 1 AND h.Fecha >= @Desde AND h.Fecha <= @Hasta
       `);
     const ajustes = new Map((result.recordset || []).map((a) => [`${a.DNI}|${a.Fecha}`, a]));
     if (!ajustes.size) return;
@@ -242,6 +249,9 @@ function registerHorariosRoutes(app, deps) {
         MarcaEntrada: a.MarcaEntrada ? a.MarcaEntrada.trim() : null,
         MarcaSalida: a.MarcaSalida ? a.MarcaSalida.trim() : null,
         ExtraAprobado: !!a.ExtraAprobado,
+        ExtraAprobadoPor: a.ExtraAprobado ? (a.ExtraAprobadoPor || '').trim() || null : null,
+        ExtraAprobadoNombre: a.ExtraAprobado ? (a.ExtraAprobadoNombre || '').trim() || null : null,
+        ExtraAprobadoFecha: a.ExtraAprobado ? a.ExtraAprobadoFecha || null : null,
         MarcasOriginal: Object.fromEntries(CAMPOS_MARCAS.map((c) => [c, r[c]])),
         Motivo: a.Motivo,
         Usuario: a.UsuarioModifica || a.UsuarioRegistro,

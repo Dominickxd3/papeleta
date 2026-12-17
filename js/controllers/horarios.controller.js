@@ -1230,6 +1230,7 @@
         { header: 'Días con salida antes', key: 'ds', width: 11 },
         { header: 'Salida antes a descontar (min)', key: 'ms', width: 14 },
         { header: 'Tiempo extra (min)', key: 'ex', width: 12 },
+        { header: 'Extra por aprobar (min)', key: 'exp', width: 13 },
         { header: 'Compensación a reponer (min)', key: 'co', width: 14 },
         { header: 'Horas a favor usadas (min)', key: 'us', width: 14 },
         { header: 'Justificado con papeleta (min)', key: 'ju', width: 14 },
@@ -1243,7 +1244,7 @@
           trab: s.Trabajador, dni: s.DNI, cargo: tipoTitulo(s.Cargo), area: areaDe.get(s.DNI),
           dias: s.conMarca, sin: s.sinMarca, fj: s.faltasJustificadas || 0, vac: s.vacaciones || 0,
           dt: s.diasTarde, mt: s.debeTarde, ds: s.salidas, ms: s.debeSalidas,
-          ex: s.minExtra, co: s.debeCompensa, us: s.usaSaldo, ju: s.justificado, saldo: s.balance, saldoTxt: saldoTexto(s.balance),
+          ex: s.minExtra, exp: s.extraPend || 0, co: s.debeCompensa, us: s.usaSaldo, ju: s.justificado, saldo: s.balance, saldoTxt: saldoTexto(s.balance),
           pap: s.papeletas, hp: Number(s.horas.toFixed(2))
         });
         const c = row.getCell('saldoTxt');
@@ -1273,6 +1274,9 @@
         { header: 'Tardanza (min)', key: 'mt', width: 10 },
         { header: 'Salida antes (min)', key: 'ms', width: 10 },
         { header: 'Tiempo extra (min)', key: 'ex', width: 10 },
+        { header: 'Extra por aprobar (min)', key: 'exp', width: 11 },
+        { header: 'Extra aprobado por', key: 'exPor', width: 22 },
+        { header: 'Fecha de aprobación', key: 'exFecha', width: 18 },
         { header: 'A descontar (min)', key: 'desc', width: 11 },
         { header: 'Papeleta N°', key: 'np', width: 12 },
         { header: 'Tipo de permiso', key: 'tp', width: 18 },
@@ -1303,6 +1307,9 @@
           mt: esTarde(r) ? num(r.MinutosTarde) : 0,
           ms: saleAntes(r) ? salidaAntesNeta(r) : 0,
           ex: minutosExtra(r),
+          exp: extraPorAprobar(r) ? minutosExtraTolerado(r) : 0,
+          exPor: a && a.ExtraAprobado ? (a.ExtraAprobadoNombre || a.ExtraAprobadoPor || '') : '',
+          exFecha: a && a.ExtraAprobado && a.ExtraAprobadoFecha ? aprobadoPorTexto({ ExtraAprobado: true, ExtraAprobadoFecha: a.ExtraAprobadoFecha }) : '',
           desc: ev.tarde + ev.salida + ev.permiso + compensacionDia(r).minutos + minutosUsaSaldo(r),
           np: tienePapeleta(r) ? r.NumeroPapeleta : '',
           tp: tienePapeleta(r) ? r.TipoPermiso : '',
@@ -1389,7 +1396,7 @@
       partes.push(`marca registrada: ${[a.MarcaEntrada ? `entrada ${a.MarcaEntrada}` : '', a.MarcaSalida ? `salida ${a.MarcaSalida}` : ''].filter(Boolean).join(' y ')}`);
     }
     if (a.HoraEntrada || a.HoraSalida) partes.push(`horario corregido ${a.HoraEntrada || '—'} – ${a.HoraSalida || '—'} (era ${a.HorarioOriginal.replace('-', ' – ')})`);
-    if (a.ExtraAprobado) partes.push('horas extra aprobadas');
+    if (a.ExtraAprobado) partes.push(`horas extra aprobadas${aprobadoPorTexto(a) ? ` por ${aprobadoPorTexto(a)}` : ''}`);
     if (a.UsaSaldoDesde && a.UsaSaldoHasta) {
       const min = aMinutos(a.UsaSaldoHasta) - aMinutos(a.UsaSaldoDesde);
       partes.push(`usó horas a favor de ${a.UsaSaldoDesde} a ${a.UsaSaldoHasta} (${minutosTexto(min)})`);
@@ -1815,8 +1822,17 @@
       return extraAprobado(r) ? '' : `<span class="hr-pill hr-pill--warn hr-extra-pend">Extra ${min} por aprobar</span>`;
     }
     return extraAprobado(r)
-      ? `<button type="button" class="hr-extra-btn is-ok" data-aprobar="${esc(r.DNI)}|${esc(r.Fecha)}|0" title="Quitar la aprobación"><i class="fa-solid fa-check" aria-hidden="true"></i> Extra aprobado</button>`
+      ? `<button type="button" class="hr-extra-btn is-ok" data-aprobar="${esc(r.DNI)}|${esc(r.Fecha)}|0" title="Aprobado por ${esc(aprobadoPorTexto(r.Ajuste))}. Clic para quitar la aprobación"><i class="fa-solid fa-check" aria-hidden="true"></i> Extra aprobado${r.Ajuste.ExtraAprobadoPor ? ` · ${esc(r.Ajuste.ExtraAprobadoPor)}` : ''}</button>`
       : `<button type="button" class="hr-extra-btn" data-aprobar="${esc(r.DNI)}|${esc(r.Fecha)}|1"><i class="fa-regular fa-circle-check" aria-hidden="true"></i> Aprobar ${min}</button>`;
+  }
+
+  // "jrua · 17/12/2026 10:15"
+  function aprobadoPorTexto(a) {
+    if (!a || !a.ExtraAprobado) return '';
+    const quien = a.ExtraAprobadoNombre || a.ExtraAprobadoPor || '';
+    const f = a.ExtraAprobadoFecha ? new Date(a.ExtraAprobadoFecha) : null;
+    const cuando = f && !isNaN(f) ? `${f.toLocaleDateString('es-PE')} ${f.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}` : '';
+    return [quien, cuando].filter(Boolean).join(' · ');
   }
 
   async function aprobarExtra(btn) {
