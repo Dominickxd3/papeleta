@@ -111,8 +111,29 @@
     return m ? Number(m[1]) * 60 + Number(m[2]) : null;
   };
 
+  // Desde el 01/11/2026, en estas areas el tiempo extra solo cuenta si sale
+  // MAS de 20 min despues de su hora de salida (07:00-16:00: despues de las
+  // 16:20). Si pasa ese limite, cuenta completo desde su hora de salida.
+  // Las demas areas cuentan el extra desde el primer minuto.
+  const EXTRA_TOLERANCIA_MIN = 20;
+  const EXTRA_TOLERANCIA_DESDE = '2026-11-01';
+  const EXTRA_TOLERANCIA_AREAS = new Set([
+    'COM DESARROLLO DE PRODUCTO - 2020',
+    'COM PRODUCCION - 2020',
+    'COM REPROCESO - 2019'
+  ]);
+
+  const aplicaToleranciaExtra = (r) => String(r.Fecha || '') >= EXTRA_TOLERANCIA_DESDE &&
+    EXTRA_TOLERANCIA_AREAS.has(String(r.AreaERP || '').trim().toUpperCase());
+
   // Tiempo extra: minutos que se quedo despues de su hora de salida programada.
   function minutosExtra(r) {
+    const extra = minutosExtraBruto(r);
+    if (extra && extra <= EXTRA_TOLERANCIA_MIN && aplicaToleranciaExtra(r)) return 0;
+    return extra;
+  }
+
+  function minutosExtraBruto(r) {
     if (esVacaciones(r) || num(r.CantidadMarcas) < 2) return 0;
     if (r.Ajuste && r.Ajuste.NoContarExtra) return 0;
     if (tienePapeleta(r) && tieneCompensacionHastaFin(r)) return 0;
