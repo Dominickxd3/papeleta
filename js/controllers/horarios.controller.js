@@ -221,19 +221,21 @@
   // Si no tomó break y salió antes de la hora de su papeleta "hasta fin de
   // turno", la hora de break cubre esa salida (p. ej. permiso desde 14:00,
   // salió 13:05 sin break: los 55 min quedan cubiertos).
-  // Hora de break no tomada dentro de un tramo que no trabajó (desde U hasta fin).
-  // El break es tiempo no laborado: si no marcó break y el tramo llega a la hora
-  // de break (desde las 12:00), esa hora no se cobra. Ej.: turno 08:00-17:00,
-  // salió 12:07 sin break -> debe 3 h 53 min, no 4 h 53 min. Si el tramo termina
-  // antes de las 12:00 (salió 09:32, vacación desde 11:00) no se resta nada.
+  // Hora de break dentro de un tramo que no trabajó (desde U hasta fin).
+  // El break es tiempo no laborado: si no marcó break, se resta solo la parte del
+  // horario de break (12:00 a 15:00, máximo 1 h) que cae en ese tramo.
+  // Ej.: turno 08:00-17:00, salió 12:07 -> debe 3 h 53 min (no 4 h 53 min).
+  // Salió 16:53 -> debe 7 min (el break ya pasó). Salió 09:32 con vacación
+  // desde 11:00 -> 1 h 28 min (el tramo termina antes del break).
   const INICIO_BREAK = 12 * 60;
+  const FIN_BREAK = 15 * 60;
   function creditoBreakTramo(r, U, fin) {
     if (U === null || fin === null || fin <= U) return 0;
     if (HorariosMarcaciones.analizar(r).sinMarcasBreak !== true) return 0;
     const E = aMinutos(r.HoraEntradaProgramada);
     const S = aMinutos(r.HoraSalidaProgramada);
     if (E === null || S === null || S <= E || !(E < INICIO_BREAK && S > INICIO_BREAK)) return 0;
-    return Math.max(0, Math.min(BREAK_HORA_MIN, fin - U, fin - INICIO_BREAK));
+    return Math.max(0, Math.min(BREAK_HORA_MIN, Math.min(fin, FIN_BREAK) - Math.max(U, INICIO_BREAK)));
   }
 
   // Salida antes de hora sin contar la hora de break que no tomó.
