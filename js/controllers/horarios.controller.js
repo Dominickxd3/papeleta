@@ -1830,7 +1830,7 @@
     if ($('hrDesde').value > CORTE_SALDO) cargarSaldoAnterior(dni, $('hrDesde').value);
     const calculos = dias.map((r) => ({ fecha: fechaPartes(r.Fecha).corta, comp: compensacionDia(r) }))
       .filter(({ comp }) => comp.tramos.length);
-    $('hrDrawerCompensacion').hidden = !calculos.length;
+    $('hrDrawerCompensacion').hidden = true; // el calculo ya no se muestra en el historial
     $('hrDrawerCalculo').innerHTML = calculos.map(({ fecha, comp }) => {
       const bruto = minutosTexto(comp.minutos + comp.breakNoUsado);
       const descuento = comp.breakNoUsado ? ` − ${minutosTexto(comp.breakNoUsado)} de break sin uso registrado` : '';
