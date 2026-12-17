@@ -45,7 +45,7 @@ if ($txt -notmatch 'registerHorariosRoutes') {
 
 # 2. Respaldo
 $resp = Join-Path $Dest ('_respaldo_horarios_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
-$tocar = 'backend/server.js','backend/routes/horarios.routes.js','backend/sql/20261120_vw_Web_Horario_Personal.sql','backend/sql/20261120_areas_jefes_produccion_desarrollo.sql','HTML/horarios.html','js/controllers/horarios.controller.js','js/sidebar.js','css/pages/horarios.page.css'
+$tocar = 'backend/server.js','backend/routes/horarios.routes.js','backend/sql/20261120_vw_Web_Horario_Personal.sql','backend/sql/20261120_areas_jefes_produccion_desarrollo.sql','HTML/horarios.html','js/controllers/horarios.controller.js','js/utils/horarios-marcaciones.js','js/sidebar.js','css/pages/horarios.page.css'
 foreach ($f in $tocar) {
   $src = Join-Path $Dest ($f -replace '/','\')
   if (Test-Path $src) {
