@@ -1196,7 +1196,7 @@
 
   async function exportarExcel(soloFilas) {
     const rows = Array.isArray(soloFilas) ? soloFilas : filasFiltradas();
-    if (!rows.length) { alert('No hay datos para exportar con los filtros actuales.'); return; }
+    if (!rows.length) { Swal.fire({ icon: 'info', title: 'Sin datos', text: 'No hay datos para exportar con los filtros actuales.', confirmButtonText: 'Entendido', allowOutsideClick: false }); return; }
     const btn = $('btnHrExportar');
     btn.disabled = true;
     try {
@@ -1224,9 +1224,9 @@
         { header: 'Tardanza a descontar (min)', key: 'mt', width: 14 },
         { header: 'Días con salida antes', key: 'ds', width: 11 },
         { header: 'Salida antes a descontar (min)', key: 'ms', width: 14 },
-        { header: 'Tiempo extra (min)', key: 'ex', width: 12 },
+        { header: 'Extra que suma al saldo (min)', key: 'ex', width: 14 },
         { header: 'Extra por aprobar (min)', key: 'exp', width: 13 },
-        { header: 'Extra pagado aparte (min)', key: 'pag', width: 13 },
+        { header: 'Extra pagado aparte, no suma (min)', key: 'pag', width: 15 },
         { header: 'Compensación a reponer (min)', key: 'co', width: 14 },
         { header: 'Horas a favor usadas (min)', key: 'us', width: 14 },
         { header: 'Justificado con papeleta (min)', key: 'ju', width: 14 },
@@ -1269,12 +1269,12 @@
         { header: 'Estado', key: 'estado', width: 16 },
         { header: 'Tardanza (min)', key: 'mt', width: 10 },
         { header: 'Salida antes (min)', key: 'ms', width: 10 },
-        { header: 'Tiempo extra (min)', key: 'ex', width: 10 },
+        { header: 'Extra que suma al saldo (min)', key: 'ex', width: 12 },
         { header: 'Extra por aprobar (min)', key: 'exp', width: 11 },
         { header: 'Extra aprobado por', key: 'exPor', width: 22 },
-        { header: 'Extra pagado aparte (min)', key: 'pag', width: 12 },
-        { header: 'Pagado aparte (rango)', key: 'pagRango', width: 15 },
         { header: 'Fecha de aprobación', key: 'exFecha', width: 18 },
+        { header: 'Extra pagado aparte, no suma (min)', key: 'pag', width: 15 },
+        { header: 'Pagado aparte (rango)', key: 'pagRango', width: 15 },
         { header: 'A descontar (min)', key: 'desc', width: 11 },
         { header: 'Papeleta N°', key: 'np', width: 12 },
         { header: 'Tipo de permiso', key: 'tp', width: 18 },
@@ -1333,7 +1333,7 @@
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
     } catch (error) {
-      alert(error?.message || 'No se pudo generar el Excel.');
+      Swal.fire({ icon: 'error', title: 'No se pudo generar el Excel', text: error?.message || '', confirmButtonText: 'Entendido', allowOutsideClick: false });
     } finally {
       btn.disabled = false;
     }
