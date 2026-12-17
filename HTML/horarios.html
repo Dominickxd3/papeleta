@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="../css/base/reset.css">
   <link rel="stylesheet" href="../css/layout/sidebar.css">
   <link rel="stylesheet" href="../css/layout/topbar.css">
-  <link rel="stylesheet" href="../css/pages/horarios.page.css?v=20261217-resumen">
+  <link rel="stylesheet" href="../css/pages/horarios.page.css?v=20261217-lista">
 </head>
 <body>
   <script>
@@ -312,19 +312,7 @@
     </section>
     <section class="hr-drawer__main" aria-labelledby="hrDrawerRegTit">
     <h3 class="hr-drawer__tit" id="hrDrawerRegTit">Registro de asistencia</h3>
-    <div class="hr-historial-filtro">
-      <label for="hrDrawerFiltros" class="sr-only">Mostrar días</label>
-      <select id="hrDrawerFiltros">
-        <option value="">Todos los registros</option>
-        <option value="aprobar">Por aprobar</option>
-        <option value="revisar">Por revisar</option>
-        <option value="sinmarca">Faltas</option>
-        <option value="tarde">Tardanzas</option>
-        <option value="salida">Salidas antes</option>
-        <option value="extra">Tiempo extra</option>
-        <option value="papeleta">Papeletas</option>
-      </select>
-    </div>
+    <div class="hr-filtro-chips" id="hrDrawerFiltros" role="group" aria-label="Mostrar días"></div>
     <div class="hr-drawer__lista" id="hrDrawerTabla"></div>
     </section>
     </div>
@@ -435,7 +423,7 @@
   <script src="../js/api/api-client.js"></script>
   <script src="../js/api/auth.api.js"></script>
   <script src="../js/utils/horarios-marcaciones.js?v=20261217-breaktramo"></script>
-  <script src="../js/controllers/horarios.controller.js?v=20261217-resumen"></script>
+  <script src="../js/controllers/horarios.controller.js?v=20261217-lista"></script>
   <script src="../js/sidebar.js"></script>
 </body>
 </html>

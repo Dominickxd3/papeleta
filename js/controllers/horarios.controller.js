@@ -1035,37 +1035,7 @@
         : tarjeta('is-warn', 'fa-regular fa-clock', 'Horas por aprobar', '0 min', 'Nada pendiente')
     ].join('');
 
-    // Proyeccion: saldo si se aprueban todas las horas pendientes
-    let proy = '';
-    if (!cargando) {
-      const tono = proyectado < 0 ? 'is-bad' : proyectado > 0 ? 'is-ok' : '';
-      const estado = proyectado < 0 ? 'Por recuperar' : proyectado > 0 ? 'A favor' : 'Al día';
-      const pct = debe ? Math.min(100, (pend / debe) * 100) : (pend ? 100 : 0);
-      const pctTxt = numero(Math.round(pct * 10) / 10, pct % 1 ? 1 : 0);
-      const titulo = pend ? 'Saldo después de aprobar las horas pendientes' : 'Saldo actual';
-      const sub = pend ? 'Proyección si se aprueban todas las horas adicionales.' : 'No tiene horas por aprobar.';
-      const nota = !pend ? (debe ? 'Para cubrir la deuda necesita horas extra aprobadas.' : 'No tiene deuda pendiente.')
-        : debe ? (pend >= debe ? 'Las horas pendientes cubrirían toda la deuda actual.' : `Las horas pendientes podrían compensar el ${pctTxt}% de la deuda actual.`)
-          : 'No tiene deuda: las horas pendientes sumarían a su favor.';
-      proy = `
-      <div class="hr-proy">
-        <div class="hr-proy__head">
-          <div><span class="hr-proy__tit">${titulo}</span><span class="hr-proy__sub">${sub}</span></div>
-          <div class="hr-proy__valor"><strong class="${tono}">${minutosTexto(Math.abs(proyectado))}</strong><span>${estado}</span></div>
-        </div>
-        ${pend && debe ? `<div class="hr-progreso hr-progreso--lg" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100" aria-label="Deuda cubierta por las horas pendientes"><span style="width:${pct}%"></span></div>` : ''}
-        <p class="hr-proy__nota">${nota}</p>
-      </div>`;
-    }
-
-    const pie = `
-      <div class="hr-res-pie">
-        <span>Asistencia: <b>${numero(s.conMarca)} de ${plural(total, 'día', 'días')}</b></span>
-        <span>Papeletas: <b>${numero(s.papeletas || 0)}</b></span>
-        <span>Tiempo justificado: <b>${minutosTexto(s.justificado || 0)}</b></span>
-      </div>
-      ${detContra.length ? `<p class="hr-res-contra">En contra este periodo: ${esc(detContra.join(' · '))}</p>` : ''}`;
-    return `<div class="hr-res-cards">${cards}</div>${proy}${pie}`;
+    return `<div class="hr-res-cards">${cards}</div>`;
   }
 
   // ---------- historial de un trabajador (panel lateral) ----------
@@ -1160,7 +1130,7 @@
       const overlay = document.createElement('div');
       overlay.id = 'hrPdfOverlay';
       overlay.innerHTML = `
-        <div data-cerrar-pdf style="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10000"></div>
+        <div style="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10000"></div>
         <div role="dialog" aria-label="Papeleta N° ${esc(numero)}" style="position:fixed;inset:2.5vh 2.5vw;background:#fff;border-radius:10px;overflow:hidden;z-index:10001;display:flex;flex-direction:column;box-shadow:0 18px 45px rgba(0,0,0,.35)">
           <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid #e5e7eb;background:#f8fafc">
             <strong>Papeleta N° ${esc(numero)}</strong>
@@ -1816,12 +1786,13 @@
       vacaciones: dias.filter(esVacaciones).length,
       papeleta: dias.filter(tienePapeleta).length
     };
-    const selector = $('hrDrawerFiltros');
-    Array.from(selector.options).forEach((opcion) => {
-      opcion.dataset.label ||= opcion.textContent;
-      opcion.textContent = opcion.dataset.label + ' (' + (cuenta[opcion.value] ?? 0) + ')';
-    });
-    selector.value = f;
+    // Filtro en botones: solo los que tienen dias (y el activo)
+    const FILTROS = [['', 'Todos'], ['aprobar', 'Por aprobar'], ['revisar', 'Por revisar'], ['sinmarca', 'Faltas'],
+      ['tarde', 'Tardanzas'], ['salida', 'Salidas antes'], ['extra', 'Tiempo extra'], ['papeleta', 'Papeletas']];
+    $('hrDrawerFiltros').innerHTML = FILTROS
+      .filter(([v]) => v === '' || v === f || cuenta[v])
+      .map(([v, t]) => `<button type="button" class="hr-fchip${v === f ? ' is-on' : ''}${v === 'aprobar' ? ' hr-fchip--warn' : ''}" data-filtro="${v}" aria-pressed="${v === f}">${t} <b>${cuenta[v] ?? 0}</b></button>`)
+      .join('');
 
     const lista = dias.filter((r) => {
       if (f === 'aprobar') return extraPorAprobar(r);
@@ -1946,6 +1917,7 @@
       cancelButtonText: 'Cancelar',
       reverseButtons: true,
       focusCancel: !aprobar,
+      allowOutsideClick: false,
       buttonsStyling: false,
       width: 460,
       customClass: { popup: 'hr-swal hr-swal--ap', htmlContainer: 'hr-swal__html', actions: 'hr-swal__acciones',
@@ -2103,7 +2075,30 @@
     }
   }
 
+  // Cambios de otros usuarios (ajustes, aprobaciones): se revisan cada 10 s
+  const VERSION_MS = 10 * 1000;
+  async function revisarVersion() {
+    if (document.visibilityState !== 'visible' || state.cargando) return;
+    try {
+      const r = await fetch(`${API_CONFIG.baseURL}/horarios/version`, { headers: getAuthHeaders(), cache: 'no-store' });
+      if (!r.ok) return;
+      const { version } = await r.json();
+      if (!version) return;
+      if (state.version && state.version !== version) {
+        state.saldos.clear();
+        state.saldosTodos = null;
+        limpiarTramos();
+        await cargar(true);
+        if (state.vista === 'saldos') renderSaldos();
+        if (state.panel.dni && $('hrDesde').value > CORTE_SALDO) cargarSaldoAnterior(state.panel.dni, $('hrDesde').value);
+      }
+      state.version = version;
+    } catch (e) { /* sin conexion: se reintenta en el siguiente ciclo */ }
+  }
+
   function iniciarTiempoReal() {
+    revisarVersion();
+    setInterval(revisarVersion, VERSION_MS);
     setInterval(() => {
       if (document.visibilityState === 'visible') cargar(true);
     }, REFRESCO_MS);
@@ -2180,7 +2175,6 @@
     });
 
     $('hrDrawerCerrar').addEventListener('click', cerrarPanel);
-    $('hrDrawerOverlay').addEventListener('click', cerrarPanel);
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if (document.getElementById('hrPdfOverlay')) cerrarPdf();
@@ -2188,8 +2182,10 @@
       else if (!$('hrPermModal').hidden) cerrarPermisos();
       else if (state.panel.dni) cerrarPanel();
     });
-    $('hrDrawerFiltros').addEventListener('change', (e) => {
-      state.panel.filtro = e.target.value;
+    $('hrDrawerFiltros').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-filtro]');
+      if (!b) return;
+      state.panel.filtro = b.dataset.filtro;
       renderPanel();
       $('hrDrawerTabla').scrollTop = 0;
     });
@@ -2235,7 +2231,6 @@
     $('btnHrPermisos').addEventListener('click', abrirPermisos);
     $('hrPermCerrar').addEventListener('click', cerrarPermisos);
     $('hrPermListo').addEventListener('click', cerrarPermisos);
-    $('hrPermOverlay').addEventListener('click', cerrarPermisos);
     $('hrPermTabla').addEventListener('change', async (e) => {
       const chk = e.target.closest('input[data-logon]');
       if (!chk) return;
@@ -2280,7 +2275,6 @@
     $('hrAjForm').addEventListener('submit', guardarAjuste);
     $('hrAjCerrar').addEventListener('click', cerrarAjuste);
     $('hrAjCancelar').addEventListener('click', cerrarAjuste);
-    $('hrAjOverlay').addEventListener('click', cerrarAjuste);
     $('hrAjQuitar').addEventListener('click', quitarAjuste);
     ['hrAjFalta', 'hrAjTardanza', 'hrAjSalida', 'hrAjExtra', 'hrAjEntrada', 'hrAjSalidaHora', 'hrAjUsaDesde', 'hrAjUsaHasta', 'hrAjMotivo']
       .forEach((id) => $(id).addEventListener('input', () => { $('hrAjError').hidden = true; }));

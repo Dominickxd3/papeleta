@@ -77,6 +77,23 @@ function registerHorariosRoutes(app, deps) {
     return { todos: false, areas, login };
   }
 
+  // Version de los ajustes: cambia cuando alguien crea, edita, aprueba o quita uno.
+  // La pantalla la consulta cada pocos segundos y recarga solo si cambio.
+  app.get('/api/horarios/version', async (req, res) => {
+    try {
+      const acceso = await resolverAcceso(req.user);
+      if (acceso.denegado) return res.status(403).json({ success: false, message: 'Acceso denegado' });
+      const r = await getPool().request().query(`
+        SELECT COUNT(*) AS n, CHECKSUM_AGG(BINARY_CHECKSUM(*)) AS ck FROM dbo.TBL_GGHH_HorarioAjuste`);
+      const v = r.recordset?.[0] || {};
+      res.set('Cache-Control', 'no-store');
+      return res.json({ success: true, version: `${v.n || 0}.${v.ck || 0}` });
+    } catch (error) {
+      console.error('Error consultando la version de horarios:', error);
+      return res.status(500).json({ success: false, message: 'No se pudo consultar la versión' });
+    }
+  });
+
   app.get('/api/horarios', async (req, res) => {
     try {
       const acceso = await resolverAcceso(req.user);
