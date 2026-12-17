@@ -994,3 +994,14 @@ body.dark .hr-ap__total .is-bad { color: #f87171; }
 }
 .hr-drawer__lista .hr-dia__resumen { align-items: stretch; }
 .hr-drawer__lista .hr-dia__resumen > span { width: 100%; }
+
+/* Balance de horas: tarjeta blanca (como las demas) */
+.hr-bal, body.dark .hr-bal { background: var(--hr-card); color: var(--hr-text); border: 1px solid var(--hr-line); }
+.hr-bal__label { color: var(--hr-muted); }
+.hr-bal__num { color: var(--hr-text); }
+.hr-bal .is-bad { color: var(--hr-bad); }
+.hr-bal .is-ok { color: var(--hr-ok); }
+.hr-bal__nota, .hr-bal__det { color: var(--hr-muted); }
+.hr-bal__filas { border-top-color: var(--hr-line); }
+.hr-bal__fila { color: var(--hr-text-2); }
+.hr-bal__fila b { color: var(--hr-text); }
