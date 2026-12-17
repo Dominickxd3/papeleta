@@ -1195,3 +1195,17 @@ body.dark #hrAjModal .hr-aj-op.is-on .hr-aj-op__ic { color: #0b1220; }
 #hrAjModal .hr-aj-preview .hr-imp-chip { padding: 3px 10px; border-radius: 999px; background: var(--hr-card); border: 1px solid var(--hr-line); font-size: .76rem; font-weight: 600; color: var(--hr-text-2); }
 .hr-imp__marcas { margin: 0; font-size: .8rem; color: var(--hr-text-2); }
 .hr-imp__nota { display: flex; align-items: center; gap: 6px; margin: 0; font-size: .8rem; font-weight: 600; color: var(--hr-warn); }
+
+/* Ajuste registrado en el detalle del dia */
+.hr-ajreg { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--hr-line); border-radius: 10px; background: var(--hr-card); }
+.hr-ajreg__ic { flex: none; color: var(--hr-muted); font-size: 1rem; }
+.hr-ajreg__txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; line-height: 1.4; }
+.hr-ajreg__txt b { font-size: .88rem; color: var(--hr-text); }
+.hr-ajreg__txt span { font-size: .84rem; color: var(--hr-text-2); }
+.hr-ajreg__txt small { font-size: .78rem; color: var(--hr-muted); }
+.hr-ajreg__btn { flex: none; }
+.hr-ajreg__btn i { margin-right: 4px; font-size: .72rem; }
+@media (max-width: 520px) {
+  .hr-ajreg { flex-wrap: wrap; }
+  .hr-ajreg__btn { width: 100%; justify-content: center; }
+}

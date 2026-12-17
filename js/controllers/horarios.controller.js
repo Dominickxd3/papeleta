@@ -1077,7 +1077,7 @@
     const impacto = (resumen ? '<dl class="hr-impacto">' + resumen + '</dl>' : '') +
       (avisos.length ? '<p class="hr-impacto__aviso">' + avisos.map(esc).join(' · ') + '</p>' : '') +
       (!resumen && !avisos.length ? '<p class="hr-impacto__aviso">Sin horas a favor ni en contra este día</p>' : '') +
-      (!tienePapeleta(r) ? lista : '') + (r.Ajuste ? notaAjuste(r.Ajuste) : '');
+      (!tienePapeleta(r) ? lista : '') + bloqueAjuste(r);
     return { impacto, papeleta: tienePapeleta(r) ? tarjetaPapeleta(r, lista) : '' };
   }
 
@@ -1386,6 +1386,35 @@
   }
 
   // ---------- ajustes manuales ----------
+  // Ajuste del dia en el historial: que se cambio, quien y boton para editar
+  function bloqueAjuste(r) {
+    const a = r.Ajuste;
+    if (!a) return '';
+    const que = [];
+    if (a.HoraEntrada || a.HoraSalida) que.push(`Horario: ${a.HoraEntrada || '—'} – ${a.HoraSalida || '—'}`);
+    if (a.MarcaEntrada || a.MarcaSalida) que.push('Marca: ' + [a.MarcaEntrada ? `entrada ${a.MarcaEntrada}` : '', a.MarcaSalida ? `salida ${a.MarcaSalida}` : ''].filter(Boolean).join(' y '));
+    const noCuenta = [a.NoContarFalta && 'falta', a.NoContarTardanza && 'tardanza', a.NoContarSalida && 'salida antes', a.NoContarExtra && 'tiempo extra'].filter(Boolean);
+    if (noCuenta.length) que.push(`No cuenta: ${noCuenta.join(', ')}`);
+    if (a.UsaSaldoDesde && a.UsaSaldoHasta) que.push(`Horas a favor: ${a.UsaSaldoDesde} – ${a.UsaSaldoHasta}`);
+    if (a.PagoExtraDesde && a.PagoExtraHasta) que.push(`Pagado aparte: ${a.PagoExtraDesde} – ${a.PagoExtraHasta}`);
+    if (a.ExtraAprobado) que.push('Extra aprobado');
+    if (!que.length) que.push('Ajuste manual');
+    const por = a.Usuario ? ` · Por ${a.Usuario}` : '';
+    const boton = state.puedeAjustar
+      ? `<button type="button" class="hr-btn hr-btn--sm hr-ajreg__btn" data-ajustar="${esc(r.DNI)}|${esc(r.Fecha)}"><i class="fa-solid fa-pen" aria-hidden="true"></i> Editar ajuste</button>`
+      : '';
+    return `<div class="hr-ajreg">
+        <i class="fa-solid fa-clock-rotate-left hr-ajreg__ic" aria-hidden="true"></i>
+        <div class="hr-ajreg__txt">
+          <b>Ajuste registrado</b>
+          <span>${esc(que.join(' · ') + por)}</span>
+          ${a.Motivo ? `<small>Motivo: ${esc(a.Motivo)}</small>` : ''}
+          ${a.Observacion ? `<small>Observación: ${esc(a.Observacion)}</small>` : ''}
+        </div>
+        ${boton}
+      </div>`;
+  }
+
   function notaAjuste(a) {
     const que = [];
     if (a.NoContarFalta) que.push('falta');
@@ -1879,7 +1908,7 @@
             <div><strong>Horario programado</strong><div>${ent || sal ? esc(ent + ' – ' + sal) : 'Sin horario'}</div></div>
             <div><strong>Marcas del día</strong><div>${celdaMarcas(r)}</div></div>
             <div class="hr-dia__novedades">
-              <div class="hr-dia__titulo"><strong>Balance de horas del día</strong>${state.puedeAjustar ? `<button type="button" class="hr-btn hr-btn--sm" data-ajustar="${esc(r.DNI)}|${esc(r.Fecha)}"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${r.Ajuste ? 'Editar ajuste' : 'Ajustar día'}</button>` : ''}</div>
+              <div class="hr-dia__titulo"><strong>Balance de horas del día</strong>${state.puedeAjustar && !r.Ajuste ? `<button type="button" class="hr-btn hr-btn--sm" data-ajustar="${esc(r.DNI)}|${esc(r.Fecha)}"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${r.Ajuste ? 'Editar ajuste' : 'Ajustar día'}</button>` : ''}</div>
               <div>${dia.impacto}</div>
             </div>
             ${dia.papeleta ? `<div class="hr-dia__papeleta">${dia.papeleta}</div>` : ''}
