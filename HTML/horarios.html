@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="../css/base/reset.css">
   <link rel="stylesheet" href="../css/layout/sidebar.css">
   <link rel="stylesheet" href="../css/layout/topbar.css">
-  <link rel="stylesheet" href="../css/pages/horarios.page.css?v=20261217-blanco">
+  <link rel="stylesheet" href="../css/pages/horarios.page.css?v=20261217-resumen">
 </head>
 <body>
   <script>
@@ -303,6 +303,13 @@
       <button type="button" class="hr-btn hr-btn--sm" id="hrDrawerExportar"><i class="fa-solid fa-download" aria-hidden="true"></i> Exportar</button>
     </div>
     <div class="hr-drawer__grid">
+    <section class="hr-drawer__resumen" aria-label="Balance de horas">
+      <div id="hrDrawerStats"></div>
+      <details class="hr-compensacion" id="hrDrawerCompensacion" hidden>
+        <summary><i class="fa-solid fa-calculator" aria-hidden="true"></i> Ver cálculo de compensación</summary>
+        <ul id="hrDrawerCalculo"></ul>
+      </details>
+    </section>
     <section class="hr-drawer__main" aria-labelledby="hrDrawerRegTit">
     <h3 class="hr-drawer__tit" id="hrDrawerRegTit">Registro de asistencia</h3>
     <div class="hr-historial-filtro">
@@ -320,14 +327,6 @@
     </div>
     <div class="hr-drawer__lista" id="hrDrawerTabla"></div>
     </section>
-    <aside class="hr-drawer__side" aria-labelledby="hrDrawerBalTit">
-      <h3 class="hr-drawer__tit" id="hrDrawerBalTit">Balance de horas</h3>
-      <div id="hrDrawerStats"></div>
-      <details class="hr-compensacion" id="hrDrawerCompensacion" hidden>
-        <summary><i class="fa-solid fa-calculator" aria-hidden="true"></i> Ver cálculo de compensación</summary>
-        <ul id="hrDrawerCalculo"></ul>
-      </details>
-    </aside>
     </div>
   </aside>
 
@@ -436,7 +435,7 @@
   <script src="../js/api/api-client.js"></script>
   <script src="../js/api/auth.api.js"></script>
   <script src="../js/utils/horarios-marcaciones.js?v=20261217-breaktramo"></script>
-  <script src="../js/controllers/horarios.controller.js?v=20261217-sinsigno"></script>
+  <script src="../js/controllers/horarios.controller.js?v=20261217-resumen"></script>
   <script src="../js/sidebar.js"></script>
 </body>
 </html>

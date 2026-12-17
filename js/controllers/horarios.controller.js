@@ -987,77 +987,85 @@
     $('hrDrawerStats').innerHTML = consolidadoHtml(state.panel.resumen, saldoAnteriorPanel());
   }
 
-  // Panel lateral del historial: balance, horas por aprobar y resumen del periodo.
+  // Resumen del historial: a favor, debe, por aprobar y saldo si se aprueban las pendientes.
   function consolidadoHtml(s, anterior = null) {
-    const enContra = s.debeTarde + s.debeSalidas + s.debeCompensa + s.usaSaldo;
     const total = s.conMarca + s.sinMarca;
     const detContra = [];
-    if (s.usaSaldo) detContra.push(`Horas a favor usadas ${minutosTexto(s.usaSaldo)}`);
     if (s.debeTarde) detContra.push(`Tardanzas ${minutosTexto(s.debeTarde)} (${plural(s.diasDebeTarde || 0, 'día', 'días')})`);
     if (s.debeSalidas) detContra.push(`Salidas antes ${minutosTexto(s.debeSalidas)} (${plural(s.diasDebeSalida || 0, 'día', 'días')})`);
     if (s.debeCompensa) detContra.push(`Compensación ${minutosTexto(s.debeCompensa)} (${plural(s.diasCompensa || 0, 'día', 'días')})`);
+    if (s.usaSaldo) detContra.push(`Horas a favor usadas ${minutosTexto(s.usaSaldo)}`);
 
-    const conAnterior = anterior && anterior.estado === 'ok';
-    const previo = conAnterior ? anterior.balance : 0;
-    const balance = s.balance + previo;
-    // Sin signo: el color (rojo debe, verde a favor) y el texto lo indican
-    const firmado = (m) => minutosTexto(Math.abs(m));
-    const tono = (m) => (m < 0 ? 'is-bad' : m > 0 ? 'is-ok' : '');
+    const cargando = anterior && anterior.estado !== 'ok' && anterior.estado !== 'error';
+    const previo = anterior && anterior.estado === 'ok' ? anterior.balance : 0;
+    const saldo = s.balance + previo;               // + a favor, - debe
+    const debe = Math.max(0, -saldo);
+    const pend = s.extraPend || 0;
+    const proyectado = saldo + pend;
     const corte = fechaPartes(CORTE_SALDO).corta;
-    const nota = balance < 0 ? 'Pendiente de recuperación' : balance > 0 ? 'A favor del trabajador' : 'Sin saldo pendiente';
-    let filaAnterior = '';
-    if (anterior) {
-      filaAnterior = conAnterior
-        ? `<div class="hr-bal__fila" title="Del ${corte} al ${esc(fechaPartes(anterior.hasta).corta)}"><span>Saldo anterior</span><b class="${tono(previo)}">${firmado(previo)}</b></div>`
-        : anterior.estado === 'error'
-          ? `<div class="hr-bal__fila"><span>Saldo anterior</span><b class="hr-txt-warn">No disponible</b></div>`
-          : `<div class="hr-bal__fila"><span>Saldo anterior</span><b><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Calculando…</b></div>`;
-    }
-    const balanceHtml = `
-      <div class="hr-bal">
-        <span class="hr-bal__label">${anterior ? 'Saldo acumulado' : 'Saldo del periodo'}</span>
-        <strong class="hr-bal__num ${tono(balance)}">${firmado(balance)}</strong>
-        <span class="hr-bal__nota">${nota}${anterior && !conAnterior ? ' · solo este periodo' : ''}</span>
-        <div class="hr-bal__filas">
-          ${filaAnterior}
-          ${anterior ? `<div class="hr-bal__fila"><span>Saldo del periodo</span><b class="${tono(s.balance)}">${firmado(s.balance)}</b></div>` : ''}
-          <div class="hr-bal__fila"><span>Horas a favor aprobadas</span><b>${minutosTexto(s.minExtra)}</b></div>
-          <div class="hr-bal__fila" title="${esc(detContra.join(' · ') || 'Sin tardanzas ni salidas antes')}"><span>Tiempo en contra</span><b>${minutosTexto(enContra)}</b></div>
-          ${detContra.length ? `<p class="hr-bal__det">${esc(detContra.join(' · '))}</p>` : ''}
+
+    let detDebe = anterior ? 'Deuda acumulada' : 'Deuda del periodo';
+    if (saldo > 0) detDebe = `Sin deuda · a favor ${minutosTexto(saldo)}`;
+    const desglose = anterior && anterior.estado === 'ok' && (previo || s.balance)
+      ? `Anterior ${minutosTexto(Math.abs(previo))}${previo > 0 ? ' a favor' : ''} · este periodo ${minutosTexto(Math.abs(s.balance))}${s.balance > 0 ? ' a favor' : ''}`
+      : anterior && anterior.estado === 'error' ? 'Solo este periodo: no se pudo sumar el saldo anterior' : '';
+
+    const tarjeta = (cls, icono, titulo, valor, det, extra = '') => `
+      <div class="hr-res-card ${cls}">
+        <span class="hr-res-card__ic" aria-hidden="true"><i class="${icono}"></i></span>
+        <span class="hr-res-card__tit">${titulo}</span>
+        <strong class="hr-res-card__num">${valor}</strong>
+        <span class="hr-res-card__det">${det}</span>${extra}
+      </div>`;
+    const cards = [
+      tarjeta('is-ok', 'fa-solid fa-arrow-trend-up', 'Horas a favor', minutosTexto(s.minExtra),
+        s.diasExtra ? `Horas aprobadas · ${plural(s.diasExtra, 'día', 'días')}` : 'Horas aprobadas',
+        s.pagado ? `<span class="hr-res-card__det hr-txt-pago">Pagadas aparte: ${minutosTexto(s.pagado)}</span>` : ''),
+      tarjeta('is-bad', 'fa-solid fa-arrow-trend-down', 'Horas que debe',
+        cargando ? '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>' : minutosTexto(debe),
+        cargando ? `Calculando desde el ${corte}…` : detDebe,
+        desglose ? `<span class="hr-res-card__det hr-res-card__mini" title="${esc(detContra.join(' · '))}">${esc(desglose)}</span>` : ''),
+      pend
+        ? `<button type="button" class="hr-res-card is-warn hr-res-card--btn" data-ver-pendientes title="Ver los días por aprobar">
+            <span class="hr-res-card__ic" aria-hidden="true"><i class="fa-regular fa-clock"></i></span>
+            <span class="hr-res-card__tit">Horas por aprobar</span>
+            <strong class="hr-res-card__num">${minutosTexto(pend)}</strong>
+            <span class="hr-res-card__det">${plural(s.diasExtraPend, 'día pendiente', 'días pendientes')} · <u>Revisar</u></span>
+          </button>`
+        : tarjeta('is-warn', 'fa-regular fa-clock', 'Horas por aprobar', '0 min', 'Nada pendiente')
+    ].join('');
+
+    // Proyeccion: saldo si se aprueban todas las horas pendientes
+    let proy = '';
+    if (!cargando) {
+      const tono = proyectado < 0 ? 'is-bad' : proyectado > 0 ? 'is-ok' : '';
+      const estado = proyectado < 0 ? 'Por recuperar' : proyectado > 0 ? 'A favor' : 'Al día';
+      const pct = debe ? Math.min(100, (pend / debe) * 100) : (pend ? 100 : 0);
+      const pctTxt = numero(Math.round(pct * 10) / 10, pct % 1 ? 1 : 0);
+      const titulo = pend ? 'Saldo después de aprobar las horas pendientes' : 'Saldo actual';
+      const sub = pend ? 'Proyección si se aprueban todas las horas adicionales.' : 'No tiene horas por aprobar.';
+      const nota = !pend ? (debe ? 'Para cubrir la deuda necesita horas extra aprobadas.' : 'No tiene deuda pendiente.')
+        : debe ? (pend >= debe ? 'Las horas pendientes cubrirían toda la deuda actual.' : `Las horas pendientes podrían compensar el ${pctTxt}% de la deuda actual.`)
+          : 'No tiene deuda: las horas pendientes sumarían a su favor.';
+      proy = `
+      <div class="hr-proy">
+        <div class="hr-proy__head">
+          <div><span class="hr-proy__tit">${titulo}</span><span class="hr-proy__sub">${sub}</span></div>
+          <div class="hr-proy__valor"><strong class="${tono}">${minutosTexto(Math.abs(proyectado))}</strong><span>${estado}</span></div>
         </div>
+        ${pend && debe ? `<div class="hr-progreso hr-progreso--lg" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100" aria-label="Deuda cubierta por las horas pendientes"><span style="width:${pct}%"></span></div>` : ''}
+        <p class="hr-proy__nota">${nota}</p>
       </div>`;
+    }
 
-    const pendiente = s.extraPend ? `
-      <div class="hr-side-card hr-side-card--pend">
-        <span class="hr-side-card__tit"><i class="fa-regular fa-clock" aria-hidden="true"></i> Por aprobar</span>
-        <strong class="hr-side-card__num">${minutosTexto(s.extraPend)}</strong>
-        <span class="hr-side-card__det">${plural(s.diasExtraPend, 'día', 'días')} con horas adicionales</span>
-        <button type="button" class="hr-btn hr-btn--block" data-ver-pendientes>Revisar pendientes</button>
-      </div>` : '';
-    const pagado = s.pagado ? `
-      <div class="hr-side-card">
-        <span class="hr-side-card__tit hr-txt-pago"><i class="fa-solid fa-money-bill-wave" aria-hidden="true"></i> Pagadas aparte</span>
-        <strong class="hr-side-card__num">${minutosTexto(s.pagado)}</strong>
-        <span class="hr-side-card__det">${plural(s.diasPagado, 'día', 'días')} · no suman a su saldo</span>
-      </div>` : '';
-
-    const pct = total ? Math.round((s.conMarca / total) * 100) : 0;
-    const filas = [
-      s.sinMarca ? ['Días sin marcar', numero(s.sinMarca)] : null,
-      s.vacaciones ? ['Vacaciones (no cuentan)', numero(s.vacaciones)] : null,
-      s.faltasJustificadas ? ['Faltas justificadas', numero(s.faltasJustificadas)] : null,
-      ['Papeletas', s.papeletas ? `${numero(s.papeletas)} (${numero(s.horas, 2)} h)` : '0'],
-      ['Tiempo justificado', minutosTexto(s.justificado || 0)]
-    ].filter(Boolean);
-    const resumen = `
-      <div class="hr-side-card">
-        <span class="hr-side-card__tit">Resumen del periodo</span>
-        <span class="hr-side-card__det">Asistencia registrada</span>
-        <strong class="hr-side-card__num">${numero(s.conMarca)} de ${plural(total, 'día', 'días')}</strong>
-        <div class="hr-progreso" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Asistencia"><span style="width:${pct}%"></span></div>
-        <div class="hr-side-card__filas">${filas.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
-      </div>`;
-    return balanceHtml + pendiente + pagado + resumen;
+    const pie = `
+      <div class="hr-res-pie">
+        <span>Asistencia: <b>${numero(s.conMarca)} de ${plural(total, 'día', 'días')}</b></span>
+        <span>Papeletas: <b>${numero(s.papeletas || 0)}</b></span>
+        <span>Tiempo justificado: <b>${minutosTexto(s.justificado || 0)}</b></span>
+      </div>
+      ${detContra.length ? `<p class="hr-res-contra">En contra este periodo: ${esc(detContra.join(' · '))}</p>` : ''}`;
+    return `<div class="hr-res-cards">${cards}</div>${proy}${pie}`;
   }
 
   // ---------- historial de un trabajador (panel lateral) ----------
