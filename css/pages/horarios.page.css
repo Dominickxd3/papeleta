@@ -1106,3 +1106,23 @@ body.dark .hr-fchip.is-on b { color: #0b1220; }
 @media (max-width: 760px) {
   .hr-drawer__lista .hr-dia__marcas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+
+/* Historial: fechas y filtro arriba */
+.hr-drawer__toolbar { flex-wrap: wrap; align-items: flex-end; padding-top: 12px; }
+.hr-drawer__fechas, .hr-drawer__acciones { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.hr-dfield { display: flex; flex-direction: column; gap: 4px; }
+.hr-dfield > span { font-size: .76rem; font-weight: 700; color: var(--hr-muted); }
+.hr-dfield input, .hr-dfield select {
+  height: 36px; padding: 0 10px; border: 1px solid var(--hr-line); border-radius: 8px;
+  background: var(--hr-card); color: var(--hr-text); font: inherit; font-size: .86rem;
+}
+.hr-dfield select { min-width: 190px; }
+.hr-dfield input:focus, .hr-dfield select:focus { outline: none; border-color: var(--hr-faint); box-shadow: 0 0 0 3px rgba(148, 163, 184, .18); }
+.hr-drawer__acciones .hr-btn { height: 36px; }
+@media (max-width: 760px) {
+  .hr-drawer__toolbar { flex-direction: column; align-items: stretch; }
+  .hr-drawer__fechas, .hr-drawer__acciones { display: grid; grid-template-columns: 1fr 1fr; }
+  .hr-dfield select { min-width: 0; width: 100%; }
+  .hr-dfield input { width: 100%; }
+}

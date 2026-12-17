@@ -1760,7 +1760,9 @@
     $('hrDrawerSub').textContent = `${r0.DNI} · ${tipoTitulo(r0.Cargo)}`;
     const d = fechaPartes($('hrDesde').value);
     const h = fechaPartes($('hrHasta').value);
-    $('hrDrawerPeriodo').textContent = `${d.corta} – ${h.corta}`;
+    // Fechas del historial = fechas de la pagina (se pueden cambiar desde aqui)
+    if (document.activeElement !== $('hrDrawerDesde')) $('hrDrawerDesde').value = $('hrDesde').value;
+    if (document.activeElement !== $('hrDrawerHasta')) $('hrDrawerHasta').value = $('hrHasta').value;
     state.panel.resumen = s;
     pintarCuenta();
     if ($('hrDesde').value > CORTE_SALDO) cargarSaldoAnterior(dni, $('hrDesde').value);
@@ -1791,7 +1793,7 @@
       ['tarde', 'Tardanzas'], ['salida', 'Salidas antes'], ['extra', 'Tiempo extra'], ['papeleta', 'Papeletas']];
     $('hrDrawerFiltros').innerHTML = FILTROS
       .filter(([v]) => v === '' || v === f || cuenta[v])
-      .map(([v, t]) => `<button type="button" class="hr-fchip${v === f ? ' is-on' : ''}${v === 'aprobar' ? ' hr-fchip--warn' : ''}" data-filtro="${v}" aria-pressed="${v === f}">${t} <b>${cuenta[v] ?? 0}</b></button>`)
+      .map(([v, t]) => `<option value="${v}"${v === f ? ' selected' : ''}>${t} (${cuenta[v] ?? 0})</option>`)
       .join('');
 
     const lista = dias.filter((r) => {
@@ -2137,6 +2139,18 @@
 
     $('btnHrActualizar').addEventListener('click', () => { limpiarTramos(); cargar(false); });
     $('hrDesde').addEventListener('change', () => cargar(false));
+    // Cambiar el periodo desde el historial: actualiza la pagina y recarga
+    const cambiarPeriodoPanel = () => {
+      const d = $('hrDrawerDesde').value;
+      const h = $('hrDrawerHasta').value;
+      if (!d || !h) return;
+      if (d > h) { $('hrDrawerHasta').value = d; }
+      $('hrDesde').value = d;
+      $('hrHasta').value = $('hrDrawerHasta').value;
+      cargar(false);
+    };
+    $('hrDrawerDesde').addEventListener('change', cambiarPeriodoPanel);
+    $('hrDrawerHasta').addEventListener('change', cambiarPeriodoPanel);
     $('hrHasta').addEventListener('change', () => cargar(false));
     $('hrBuscar').addEventListener('input', () => { clearTimeout(buscarTimer); buscarTimer = setTimeout(reRender, 150); });
     $('hrArea').addEventListener('change', reRender);
@@ -2182,10 +2196,8 @@
       else if (!$('hrPermModal').hidden) cerrarPermisos();
       else if (state.panel.dni) cerrarPanel();
     });
-    $('hrDrawerFiltros').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-filtro]');
-      if (!b) return;
-      state.panel.filtro = b.dataset.filtro;
+    $('hrDrawerFiltros').addEventListener('change', (e) => {
+      state.panel.filtro = e.target.value;
       renderPanel();
       $('hrDrawerTabla').scrollTop = 0;
     });

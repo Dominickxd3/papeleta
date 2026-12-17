@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="../css/base/reset.css">
   <link rel="stylesheet" href="../css/layout/sidebar.css">
   <link rel="stylesheet" href="../css/layout/topbar.css">
-  <link rel="stylesheet" href="../css/pages/horarios.page.css?v=20261217-nivel">
+  <link rel="stylesheet" href="../css/pages/horarios.page.css?v=20261217-fechas">
 </head>
 <body>
   <script>
@@ -299,8 +299,14 @@
       <button type="button" class="hr-icon-btn" id="hrDrawerCerrar" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
     </header>
     <div class="hr-drawer__toolbar">
-      <span class="hr-drawer__periodo"><i class="fa-regular fa-calendar" aria-hidden="true"></i> <span id="hrDrawerPeriodo"></span></span>
-      <button type="button" class="hr-btn hr-btn--sm" id="hrDrawerExportar"><i class="fa-solid fa-download" aria-hidden="true"></i> Exportar</button>
+      <div class="hr-drawer__fechas" role="group" aria-label="Periodo">
+        <label class="hr-dfield"><span>Desde</span><input type="date" id="hrDrawerDesde"></label>
+        <label class="hr-dfield"><span>Hasta</span><input type="date" id="hrDrawerHasta"></label>
+      </div>
+      <div class="hr-drawer__acciones">
+        <label class="hr-dfield"><span>Mostrar</span><select id="hrDrawerFiltros"></select></label>
+        <button type="button" class="hr-btn hr-btn--sm" id="hrDrawerExportar"><i class="fa-solid fa-download" aria-hidden="true"></i> Exportar</button>
+      </div>
     </div>
     <div class="hr-drawer__grid">
     <section class="hr-drawer__resumen" aria-label="Balance de horas">
@@ -312,7 +318,6 @@
     </section>
     <section class="hr-drawer__main" aria-labelledby="hrDrawerRegTit">
     <h3 class="hr-drawer__tit" id="hrDrawerRegTit">Registro de asistencia</h3>
-    <div class="hr-filtro-chips" id="hrDrawerFiltros" role="group" aria-label="Mostrar días"></div>
     <div class="hr-drawer__lista" id="hrDrawerTabla"></div>
     </section>
     </div>
@@ -423,7 +428,7 @@
   <script src="../js/api/api-client.js"></script>
   <script src="../js/api/auth.api.js"></script>
   <script src="../js/utils/horarios-marcaciones.js?v=20261217-breaktramo"></script>
-  <script src="../js/controllers/horarios.controller.js?v=20261217-lista"></script>
+  <script src="../js/controllers/horarios.controller.js?v=20261217-fechas"></script>
   <script src="../js/sidebar.js"></script>
 </body>
 </html>
