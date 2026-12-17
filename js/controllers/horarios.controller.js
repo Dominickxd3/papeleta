@@ -114,10 +114,10 @@
   };
 
   // Desde el 01/11/2026, en estas areas el tiempo extra solo cuenta si sale
-  // MAS de 20 min despues de su hora de salida (07:00-16:00: despues de las
-  // 16:20). Si pasa ese limite, cuenta completo desde su hora de salida.
+  // MAS de 10 min despues de su hora de salida (07:00-16:00: despues de las
+  // 16:10). Si pasa ese limite, cuenta completo desde su hora de salida.
   // Las demas areas cuentan el extra desde el primer minuto.
-  const EXTRA_TOLERANCIA_MIN = 20;
+  const EXTRA_TOLERANCIA_MIN = 10;
   const EXTRA_TOLERANCIA_DESDE = '2026-11-01';
   const EXTRA_TOLERANCIA_AREAS = new Set([
     'COM DESARROLLO DE PRODUCTO - 2020',
@@ -128,12 +128,22 @@
   const aplicaToleranciaExtra = (r) => String(r.Fecha || '') >= EXTRA_TOLERANCIA_DESDE &&
     EXTRA_TOLERANCIA_AREAS.has(String(r.AreaERP || '').trim().toUpperCase());
 
-  // Tiempo extra: minutos que se quedo despues de su hora de salida programada.
+  // Tiempo extra que cuenta a favor. En las 3 areas solo cuenta si un jefe lo aprobo.
   function minutosExtra(r) {
+    return extraPorAprobar(r) ? 0 : minutosExtraTolerado(r);
+  }
+
+  // Minutos que se quedo despues de su hora de salida (con la tolerancia de las 3 areas).
+  function minutosExtraTolerado(r) {
     const extra = minutosExtraBruto(r);
     if (extra && extra <= EXTRA_TOLERANCIA_MIN && aplicaToleranciaExtra(r)) return 0;
     return extra;
   }
+
+  // Desarrollo de producto, Produccion y Reproceso: el extra espera aprobacion.
+  const extraAprobado = (r) => !!(r.Ajuste && r.Ajuste.ExtraAprobado);
+  const requiereAprobarExtra = (r) => aplicaToleranciaExtra(r) && minutosExtraTolerado(r) > 0;
+  const extraPorAprobar = (r) => requiereAprobarExtra(r) && !extraAprobado(r);
 
   function minutosExtraBruto(r) {
     if (esVacaciones(r) || num(r.CantidadMarcas) < 2) return 0;
@@ -499,7 +509,8 @@
     const extra = minutosExtra(r);
     const sub = saleAntes(r)
       ? `<div class="hr-sub">${minutosTexto(salidaAntesNeta(r))} antes</div>`
-      : extra ? `<div class="hr-sub hr-txt-ok">+${minutosTexto(extra)} extra</div>` : '';
+      : extraPorAprobar(r) ? `<div class="hr-sub hr-txt-warn">+${minutosTexto(minutosExtraTolerado(r))} extra · por aprobar</div>`
+        : extra ? `<div class="hr-sub hr-txt-ok">+${minutosTexto(extra)} extra${requiereAprobarExtra(r) ? ' · aprobado' : ''}</div>` : '';
     return `<span class="hr-time ${clase}" title="${marcasTitulo(r)}">${esc(hora(r.UltimaMarca))}</span>${sub}`;
   }
 
@@ -632,6 +643,7 @@
       if (ev.salida + ev.permiso) s.diasDebeSalida = (s.diasDebeSalida || 0) + 1;
       const extra = minutosExtra(r);
       if (extra) { s.diasExtra += 1; s.minExtra += extra; }
+      if (extraPorAprobar(r)) { s.extraPend = (s.extraPend || 0) + minutosExtraTolerado(r); s.diasExtraPend = (s.diasExtraPend || 0) + 1; }
       const usa = minutosUsaSaldo(r);
       if (usa) { s.usaSaldo = (s.usaSaldo || 0) + usa; s.diasUsaSaldo = (s.diasUsaSaldo || 0) + 1; }
       s.papeletas += num(r.CantidadPapeletas);
@@ -1011,6 +1023,7 @@
           <span class="hr-cuenta__label">Tiempo a favor</span>
           <strong class="hr-cuenta__num is-ok">${minutosTexto(s.minExtra)}</strong>
           <span class="hr-cuenta__det">${s.diasExtra ? `Se quedó después de hora ${plural(s.diasExtra, 'día', 'días')}` : 'No tuvo tiempo extra'}</span>
+          ${s.extraPend ? `<span class="hr-cuenta__det hr-txt-warn">Por aprobar: ${minutosTexto(s.extraPend)} (${plural(s.diasExtraPend, 'día', 'días')})</span>` : ''}
         </div>
         <span class="hr-cuenta__op" aria-hidden="true">−</span>
         <div class="hr-cuenta__box">
@@ -1376,6 +1389,7 @@
       partes.push(`marca registrada: ${[a.MarcaEntrada ? `entrada ${a.MarcaEntrada}` : '', a.MarcaSalida ? `salida ${a.MarcaSalida}` : ''].filter(Boolean).join(' y ')}`);
     }
     if (a.HoraEntrada || a.HoraSalida) partes.push(`horario corregido ${a.HoraEntrada || '—'} – ${a.HoraSalida || '—'} (era ${a.HorarioOriginal.replace('-', ' – ')})`);
+    if (a.ExtraAprobado) partes.push('horas extra aprobadas');
     if (a.UsaSaldoDesde && a.UsaSaldoHasta) {
       const min = aMinutos(a.UsaSaldoHasta) - aMinutos(a.UsaSaldoDesde);
       partes.push(`usó horas a favor de ${a.UsaSaldoDesde} a ${a.UsaSaldoHasta} (${minutosTexto(min)})`);
@@ -1425,6 +1439,7 @@
       HoraEntrada: op.entrada || null, HoraSalida: op.salidaHora || null,
       UsaSaldoDesde: op.usaDesde || null, UsaSaldoHasta: op.usaHasta || null,
       MarcaEntrada: op.marcaEntrada || null, MarcaSalida: op.marcaSalida || null,
+      ExtraAprobado: !!(r.Ajuste && r.Ajuste.ExtraAprobado),
       HorarioOriginal: `${hora(base.HoraEntradaProgramada)}-${hora(base.HoraSalidaProgramada)}`
     } };
     if (op.marcaEntrada || op.marcaSalida) aplicarMarcasFila(d, op.marcaEntrada, op.marcaSalida);
@@ -1777,7 +1792,7 @@
             <span><small>Entrada</small><span>${celdaEntrada(r)}</span></span>
             <span><small>Break</small><span>${breakTexto}</span></span>
             <span><small>Salida</small><span>${celdaSalida(r)}</span></span>
-            <span class="hr-dia__estado">${estado}</span>
+            <span class="hr-dia__estado">${estado}${botonExtra(r)}</span>
           </summary>
           <div class="hr-dia__detalle">
             <div><strong>Horario programado</strong><div>${ent || sal ? esc(ent + ' – ' + sal) : 'Sin horario'}</div></div>
@@ -1790,6 +1805,38 @@
           </div>
         </details>`;
     }).join('') : '<p class="hr-empty">No hay días con este filtro.</p>';
+  }
+
+  // Boton para aprobar (o quitar) las horas extra del dia en las 3 areas.
+  function botonExtra(r) {
+    if (!requiereAprobarExtra(r)) return '';
+    const min = minutosTexto(minutosExtraTolerado(r));
+    if (!state.puedeAjustar) {
+      return extraAprobado(r) ? '' : `<span class="hr-pill hr-pill--warn hr-extra-pend">Extra ${min} por aprobar</span>`;
+    }
+    return extraAprobado(r)
+      ? `<button type="button" class="hr-extra-btn is-ok" data-aprobar="${esc(r.DNI)}|${esc(r.Fecha)}|0" title="Quitar la aprobación"><i class="fa-solid fa-check" aria-hidden="true"></i> Extra aprobado</button>`
+      : `<button type="button" class="hr-extra-btn" data-aprobar="${esc(r.DNI)}|${esc(r.Fecha)}|1"><i class="fa-regular fa-circle-check" aria-hidden="true"></i> Aprobar ${min}</button>`;
+  }
+
+  async function aprobarExtra(btn) {
+    const [dni, fecha, valor] = btn.dataset.aprobar.split('|');
+    const aprobar = valor === '1';
+    if (!aprobar && !confirm('¿Quitar la aprobación? Ese tiempo extra dejará de sumar a favor.')) return;
+    btn.disabled = true;
+    try {
+      const response = await fetch(`${API_CONFIG.baseURL}/horarios/ajustes/extra`, {
+        method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({ dni, fecha, aprobar })
+      });
+      await handleResponse(response);
+      state.saldos.clear();
+      state.saldosTodos = null;
+      limpiarTramos();
+      await cargar(true);
+    } catch (error) {
+      alert(error?.message || 'No se pudo guardar la aprobación.');
+      btn.disabled = false;
+    }
   }
 
   function abrirPanel(dni) {
@@ -2054,6 +2101,13 @@
 
     // Ajustes manuales
     $('hrDrawerTabla').addEventListener('click', (e) => {
+      const apr = e.target.closest('[data-aprobar]');
+      if (apr) {
+        e.preventDefault(); // esta dentro del resumen del dia: no abrir / cerrar
+        e.stopPropagation();
+        aprobarExtra(apr);
+        return;
+      }
       const pdf = e.target.closest('[data-pdf]');
       if (pdf) {
         const [dniPdf, fechaPdf, numero] = pdf.dataset.pdf.split('|');

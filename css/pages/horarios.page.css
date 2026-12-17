@@ -785,3 +785,17 @@ body.dark .hr-modal {
 @media (max-width: 520px) { .hr-aj-opciones { grid-template-columns: 1fr; } }
 .hr-aj-preview > .hr-aj-res { flex-direction: row; padding: 0; border: 0; background: none; }
 .hr-aj-res span { text-transform: none; letter-spacing: 0; }
+
+/* Horas extra por aprobar (Desarrollo de producto, Produccion, Reproceso) */
+.hr-dia__estado { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.hr-extra-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 10px; border-radius: 999px;
+  border: 1px solid var(--hr-warn, #d97706); background: var(--hr-card); color: var(--hr-warn, #b45309);
+  font: inherit; font-size: .78rem; font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.hr-extra-btn:hover { background: var(--hr-head); }
+.hr-extra-btn.is-ok { border-color: var(--hr-ok); color: var(--hr-ok); }
+.hr-extra-btn:disabled { opacity: .6; cursor: wait; }
+.hr-extra-btn:focus-visible { outline: 2px solid var(--hr-accent); outline-offset: 2px; }
+.hr-extra-pend { font-size: .75rem; }

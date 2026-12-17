@@ -218,7 +218,7 @@ function registerHorariosRoutes(app, deps) {
       .query(`
         SELECT IdAjuste, LTRIM(RTRIM(DNI)) AS DNI, CONVERT(char(10), Fecha, 23) AS Fecha,
                NoContarFalta, NoContarTardanza, NoContarSalida, NoContarExtra,
-               HoraEntrada, HoraSalida, UsaSaldoDesde, UsaSaldoHasta, MarcaEntrada, MarcaSalida,
+               HoraEntrada, HoraSalida, UsaSaldoDesde, UsaSaldoHasta, MarcaEntrada, MarcaSalida, ExtraAprobado,
                Motivo, UsuarioRegistro, FechaRegistro, UsuarioModifica, FechaModifica
         FROM dbo.TBL_GGHH_HorarioAjuste
         WHERE Activo = 1 AND Fecha >= @Desde AND Fecha <= @Hasta
@@ -241,6 +241,7 @@ function registerHorariosRoutes(app, deps) {
         UsaSaldoHasta: a.UsaSaldoHasta ? a.UsaSaldoHasta.trim() : null,
         MarcaEntrada: a.MarcaEntrada ? a.MarcaEntrada.trim() : null,
         MarcaSalida: a.MarcaSalida ? a.MarcaSalida.trim() : null,
+        ExtraAprobado: !!a.ExtraAprobado,
         MarcasOriginal: Object.fromEntries(CAMPOS_MARCAS.map((c) => [c, r[c]])),
         Motivo: a.Motivo,
         Usuario: a.UsuarioModifica || a.UsuarioRegistro,
@@ -421,6 +422,59 @@ function registerHorariosRoutes(app, deps) {
     } catch (error) {
       console.error('Error guardando ajuste de horario:', error);
       return res.status(500).json({ success: false, message: 'No se pudo guardar el ajuste' });
+    }
+  });
+
+  // Aprobar (o quitar la aprobacion de) las horas extra de un dia. Solo cambia
+  // ExtraAprobado; el resto del ajuste del dia se mantiene.
+  app.post('/api/horarios/ajustes/extra', async (req, res) => {
+    try {
+      const b = req.body || {};
+      const dni = String(b.dni || '').trim();
+      if (!(await exigirAjuste(req, res, dni))) return;
+      const fecha = parseFecha(b.fecha);
+      const aprobar = !!b.aprobar;
+      if (!/^\d{6,15}$/.test(dni)) return res.status(400).json({ success: false, message: 'DNI inválido' });
+      if (!fecha) return res.status(400).json({ success: false, message: 'Fecha inválida' });
+      const usuario = usuarioActual(req);
+      const previo = await getPool().request()
+        .input('DNI', sql.VarChar(20), dni)
+        .input('Fecha', sql.Date, isoDate(fecha))
+        .query(`SELECT TOP 1 * FROM dbo.TBL_GGHH_HorarioAjuste WHERE DNI = @DNI AND Fecha = @Fecha AND Activo = 1`);
+      const anterior = previo.recordset?.[0] || null;
+      let id = anterior?.IdAjuste;
+      if (anterior) {
+        // Si el ajuste solo existia para aprobar el extra, al quitarla se anula
+        const soloExtra = !anterior.NoContarFalta && !anterior.NoContarTardanza && !anterior.NoContarSalida &&
+          !anterior.NoContarExtra && !anterior.HoraEntrada && !anterior.HoraSalida && !anterior.UsaSaldoDesde &&
+          !anterior.MarcaEntrada && !anterior.MarcaSalida;
+        await getPool().request()
+          .input('Id', sql.Int, anterior.IdAjuste)
+          .input('Aprobado', sql.Bit, aprobar)
+          .input('Activo', sql.Bit, aprobar || !soloExtra)
+          .input('Usuario', sql.VarChar(80), usuario)
+          .query(`UPDATE dbo.TBL_GGHH_HorarioAjuste
+                     SET ExtraAprobado = @Aprobado, Activo = @Activo, UsuarioModifica = @Usuario, FechaModifica = GETDATE()
+                   WHERE IdAjuste = @Id`);
+      } else if (aprobar) {
+        const ins = await getPool().request()
+          .input('DNI', sql.VarChar(20), dni)
+          .input('Fecha', sql.Date, isoDate(fecha))
+          .input('Usuario', sql.VarChar(80), usuario)
+          .query(`INSERT INTO dbo.TBL_GGHH_HorarioAjuste
+                    (DNI, Fecha, NoContarFalta, NoContarTardanza, NoContarSalida, NoContarExtra, ExtraAprobado, Motivo, UsuarioRegistro)
+                  OUTPUT INSERTED.IdAjuste
+                  VALUES (@DNI, @Fecha, 0, 0, 0, 0, 1, N'Horas extra aprobadas', @Usuario)`);
+        id = ins.recordset?.[0]?.IdAjuste;
+      } else {
+        return res.json({ success: true, message: 'No había aprobación que quitar' });
+      }
+      await auditar(req, aprobar ? 'APROBAR_EXTRA' : 'QUITAR_APROBACION_EXTRA', id, anterior,
+        { dni, fecha: isoDate(fecha), extraAprobado: aprobar }, aprobar ? 'Horas extra aprobadas' : 'Aprobación de horas extra quitada');
+      return res.json({ success: true, idAjuste: id, message: aprobar ? 'Horas extra aprobadas' : 'Aprobación quitada' });
+    } catch (error) {
+      console.error('Error aprobando horas extra:', error);
+      return res.status(500).json({ success: false, message: 'No se pudo guardar la aprobación' });
     }
   });
 
