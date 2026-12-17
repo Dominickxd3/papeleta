@@ -106,7 +106,7 @@
   const faltaJustificada = (r) => !esVacaciones(r) && r.SinMarcas === 'SI' && !!(r.Ajuste && r.Ajuste.NoContarFalta);
   const esSinMarca = (r) => !esVacaciones(r) && r.SinMarcas === 'SI' && !faltaJustificada(r);
   const tienePapeleta = (r) => num(r.CantidadPapeletas) > 0;
-  const saleAntes = (r) => !esVacaciones(r) && num(r.MinutosSalidaAntes) > 0 && num(r.CantidadMarcas) > 1;
+  const saleAntes = (r) => !esVacaciones(r) && salidaAntesNeta(r) > 0 && num(r.CantidadMarcas) > 1;
 
   const aMinutos = (hhmm) => {
     const m = /^(\d{1,2}):(\d{2})/.exec(hora(hhmm));
@@ -221,6 +221,30 @@
   // Si no tomó break y salió antes de la hora de su papeleta "hasta fin de
   // turno", la hora de break cubre esa salida (p. ej. permiso desde 14:00,
   // salió 13:05 sin break: los 55 min quedan cubiertos).
+  // Hora de break no tomada dentro de un tramo que no trabajó (desde U hasta fin).
+  // El break es tiempo no laborado: si no marcó break y el tramo llega a la hora
+  // de break (desde las 12:00), esa hora no se cobra. Ej.: turno 08:00-17:00,
+  // salió 12:07 sin break -> debe 3 h 53 min, no 4 h 53 min. Si el tramo termina
+  // antes de las 12:00 (salió 09:32, vacación desde 11:00) no se resta nada.
+  const INICIO_BREAK = 12 * 60;
+  function creditoBreakTramo(r, U, fin) {
+    if (U === null || fin === null || fin <= U) return 0;
+    if (HorariosMarcaciones.analizar(r).sinMarcasBreak !== true) return 0;
+    const E = aMinutos(r.HoraEntradaProgramada);
+    const S = aMinutos(r.HoraSalidaProgramada);
+    if (E === null || S === null || S <= E || !(E < INICIO_BREAK && S > INICIO_BREAK)) return 0;
+    return Math.max(0, Math.min(BREAK_HORA_MIN, fin - U, fin - INICIO_BREAK));
+  }
+
+  // Salida antes de hora sin contar la hora de break que no tomó.
+  function salidaAntesNeta(r) {
+    const bruto = num(r.MinutosSalidaAntes);
+    if (bruto <= 0 || num(r.CantidadMarcas) < 2) return bruto;
+    const S = aMinutos(r.HoraSalidaProgramada);
+    const U = aMinutos(r.UltimaMarca);
+    return Math.max(0, bruto - creditoBreakTramo(r, U, S));
+  }
+
   function creditoBreakSalida(r) {
     if (!tienePapeleta(r) || esVacaciones(r) || (r.Ajuste && r.Ajuste.NoContarSalida)) return 0;
     if (HorariosMarcaciones.analizar(r).sinMarcasBreak !== true) return 0;
@@ -230,7 +254,7 @@
     if (U === null) return 0;
     const t = tramosPapeleta(r).find((x) => (E === null || x.s > E) && (S === null || x.s < S) &&
       (x.r === null || (S !== null && x.r >= S)) && U < x.s);
-    return t ? Math.min(BREAK_HORA_MIN, t.s - U) : 0;
+    return t ? creditoBreakTramo(r, U, t.s) : 0;
   }
 
   function compensacionDia(r) {
@@ -273,7 +297,7 @@
   // y notas que explican como se cumplio cada papeleta.
   function evaluarDia(r) {
     const tarde = esTarde(r) ? num(r.MinutosTarde) : 0;
-    const antes = saleAntes(r) ? num(r.MinutosSalidaAntes) : 0;
+    const antes = saleAntes(r) ? salidaAntesNeta(r) : 0;
     const ev = { tarde: tarde, salida: antes, permiso: 0, justificado: 0, notas: [] };
     if (num(r.CantidadMarcas) === 1) {
       ev.notas.push({ ok: false, txt: HorariosMarcaciones.analizar(r).jornadaMotivo });
@@ -472,7 +496,7 @@
     const clase = saleAntes(r) ? 'late' : '';
     const extra = minutosExtra(r);
     const sub = saleAntes(r)
-      ? `<div class="hr-sub">${minutosTexto(r.MinutosSalidaAntes)} antes</div>`
+      ? `<div class="hr-sub">${minutosTexto(salidaAntesNeta(r))} antes</div>`
       : extra ? `<div class="hr-sub hr-txt-ok">+${minutosTexto(extra)} extra</div>` : '';
     return `<span class="hr-time ${clase}" title="${marcasTitulo(r)}">${esc(hora(r.UltimaMarca))}</span>${sub}`;
   }
@@ -591,7 +615,7 @@
       else if (esSinMarca(r)) s.sinMarca += 1;
       else s.conMarca += 1;
       const tarde = esTarde(r) ? num(r.MinutosTarde) : 0;
-      const antes = saleAntes(r) ? num(r.MinutosSalidaAntes) : 0;
+      const antes = saleAntes(r) ? salidaAntesNeta(r) : 0;
       if (tarde) { s.diasTarde += 1; s.minTarde += tarde; }
       if (antes) { s.salidas += 1; s.minSalidas += antes; }
       // Con papeleta ese dia, la tardanza o la salida temprana estan justificadas: no se cobran.
@@ -1262,7 +1286,7 @@
           marcas: marcas.join(', '),
           estado: estadoTexto(r),
           mt: esTarde(r) ? num(r.MinutosTarde) : 0,
-          ms: saleAntes(r) ? num(r.MinutosSalidaAntes) : 0,
+          ms: saleAntes(r) ? salidaAntesNeta(r) : 0,
           ex: minutosExtra(r),
           desc: ev.tarde + ev.salida + ev.permiso + compensacionDia(r).minutos + minutosUsaSaldo(r),
           np: tienePapeleta(r) ? r.NumeroPapeleta : '',
