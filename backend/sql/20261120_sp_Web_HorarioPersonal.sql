@@ -3,6 +3,12 @@
   Objeto: dbo.sp_Web_HorarioPersonal (DB_GP_Trabajos_TEST, 10.10.1.6)
 
   Uso: pagina "Horarios" del sistema (GET /api/horarios).
+
+  Horario programado (2026-12-17): se toma de la asignacion VIGENTE de SIGA
+  (UserTime -> TTimeDetails -> Schedule), no solo de Report. Report es el
+  reporte procesado y queda con el horario viejo si cambian el turno y no se
+  vuelve a procesar. Si el turno vigente es Descanso o Feriado, el dia no
+  exige horario (no cuenta como falta). Si no hubo cambio, se usa Report.
   Reemplaza a dbo.vw_Web_Horario_Personal, que solo traia Produccion y
   Desarrollo de Productos (venia de la vista del Excel).
 
@@ -82,12 +88,42 @@ agg AS (
            SUM(CASE WHEN Origen = ''Manual'' THEN 1 ELSE 0 END) AS Manuales
     FROM m GROUP BY UsuarioId, Fecha
 ),
-r AS (
-    SELECT r.UsuarioId, CAST(r.ActivDate AS date) AS Fecha, t.TimeName AS Turno,
+rp AS (
+    SELECT r.UsuarioId, CAST(r.ActivDate AS date) AS Fecha, r.TimeId,
            r.EntradaInHour, r.SalidaOutHour, r.TimeAttendanceMinutos, r.Holiday
     FROM SIGA_ASISTENCIA.dbo.Report r JOIN u ON u.UsuarioId = r.UsuarioId
-    LEFT JOIN SIGA_ASISTENCIA.dbo.TTime t ON t.TimeId = r.TimeId
     WHERE r.ActivDate >= ''{D}'' AND r.ActivDate < ''{H}''
+),
+hv AS (
+    SELECT x.UsuarioId, x.Fecha, x.TimeId, t.TimeName, t.TimeTypeId, sc.EntradaInHour, sc.SalidaOutHour
+    FROM (SELECT ut.UsuarioId, CAST(ut.DateStart AS date) AS Fecha, ut.TimeId,
+                 ROW_NUMBER() OVER (PARTITION BY ut.UsuarioId, CAST(ut.DateStart AS date) ORDER BY ut.UserTimeId DESC) AS rn
+          FROM SIGA_ASISTENCIA.dbo.UserTime ut JOIN u ON u.UsuarioId = ut.UsuarioId
+          WHERE ut.DateStart >= ''{D}'' AND ut.DateStart < ''{H}'' AND ISNULL(ut.Status, 1) = 1) x
+    JOIN SIGA_ASISTENCIA.dbo.TTime t ON t.TimeId = x.TimeId
+    OUTER APPLY (SELECT TOP 1 s.EntradaInHour, s.SalidaOutHour
+                 FROM SIGA_ASISTENCIA.dbo.TTimeDetails td JOIN SIGA_ASISTENCIA.dbo.Schedule s ON s.ScheduleId = td.ScheduleId
+                 WHERE td.TimeId = x.TimeId AND ISNULL(td.Status, 1) = 1 ORDER BY td.TimeDayId) sc
+    WHERE x.rn = 1
+),
+rc AS (
+    SELECT COALESCE(rp.UsuarioId, h.UsuarioId) AS UsuarioId, COALESCE(rp.Fecha, h.Fecha) AS Fecha, rp.Holiday,
+           tr.TimeName AS TurnoReport, rp.EntradaInHour AS ER, rp.SalidaOutHour AS SR, rp.TimeAttendanceMinutos AS MR,
+           h.TimeName AS TurnoVigente, h.EntradaInHour AS EV, h.SalidaOutHour AS SV,
+           CASE WHEN h.TimeId IS NOT NULL AND (rp.UsuarioId IS NULL OR h.TimeId <> rp.TimeId
+                     OR ISNULL(h.EntradaInHour, '''') <> ISNULL(rp.EntradaInHour, '''')
+                     OR ISNULL(h.SalidaOutHour, '''') <> ISNULL(rp.SalidaOutHour, '''')) THEN 1 ELSE 0 END AS Cambio,
+           CASE WHEN h.TimeTypeId = 8 OR UPPER(h.TimeName) LIKE ''FERIADO%'' THEN 1 ELSE 0 END AS Libre
+    FROM rp FULL OUTER JOIN hv h ON h.UsuarioId = rp.UsuarioId AND h.Fecha = rp.Fecha
+    LEFT JOIN SIGA_ASISTENCIA.dbo.TTime tr ON tr.TimeId = rp.TimeId
+),
+r AS (
+    SELECT UsuarioId, Fecha, Holiday,
+           CASE WHEN Cambio = 1 THEN TurnoVigente ELSE TurnoReport END AS Turno,
+           CASE WHEN Libre = 1 THEN NULL WHEN Cambio = 0 THEN ER ELSE EV END AS EntradaInHour,
+           CASE WHEN Libre = 1 THEN NULL WHEN Cambio = 0 THEN SR ELSE SV END AS SalidaOutHour,
+           CASE WHEN Libre = 1 THEN 0 WHEN Cambio = 0 THEN MR ELSE 1 END AS TimeAttendanceMinutos
+    FROM rc
 ),
 dias AS (
     SELECT UsuarioId, Fecha FROM agg
