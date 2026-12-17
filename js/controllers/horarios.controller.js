@@ -1282,7 +1282,8 @@
         { header: 'Motivo', key: 'motivo', width: 34 },
         { header: 'Horas de permiso', key: 'horas', width: 10 },
         { header: 'Control de papeleta', key: 'control', width: 46 },
-        { header: 'Ajuste manual', key: 'ajuste', width: 40 }
+        { header: 'Ajuste manual', key: 'ajuste', width: 40 },
+        { header: 'Observación', key: 'obs', width: 40 }
       ];
       rows.forEach((r) => {
         const f = fechaPartes(r.Fecha);
@@ -1317,7 +1318,8 @@
           motivo: tienePapeleta(r) ? tipoOracion(r.MotivoPermiso) : '',
           horas: tienePapeleta(r) ? num(r.HorasPermiso) : '',
           control: ev.notas.map((n) => `${n.ok ? 'OK' : 'REVISAR'}: ${n.txt}`).join(' | '),
-          ajuste: a ? `${a.Usuario}: ${a.Motivo}` : ''
+          ajuste: a ? `${a.Usuario}: ${a.Motivo}` : '',
+          obs: a && a.Observacion ? a.Observacion : ''
         });
       });
       estilarHoja(ws2);
@@ -1404,7 +1406,7 @@
       const min = aMinutos(a.UsaSaldoHasta) - aMinutos(a.UsaSaldoDesde);
       partes.push(`usó horas a favor de ${a.UsaSaldoDesde} a ${a.UsaSaldoHasta} (${minutosTexto(min)})`);
     }
-    return `<span class="hr-ajuste" title="${esc(a.Motivo)}"><i class="fa-solid fa-pen"></i> Ajustado por ${esc(a.Usuario)}: ${esc(partes.join(' · '))}<br><em>${esc(a.Motivo)}</em></span>`;
+    return `<span class="hr-ajuste" title="${esc(a.Motivo)}"><i class="fa-solid fa-pen"></i> Ajustado por ${esc(a.Usuario)}: ${esc(partes.join(' · '))}<br><em>${esc(a.Motivo)}</em>${a.Observacion ? `<br><span class="hr-ajuste__obs"><i class="fa-regular fa-note-sticky" aria-hidden="true"></i> ${esc(a.Observacion)}</span>` : ''}</span>`;
   }
 
   let ajusteEnEdicion = null;
@@ -1539,7 +1541,7 @@
     const bm = filaBase(r);
     const sinSalida = num(bm.CantidadMarcas) < 2;
     $('hrAjMarcaTxt').textContent = num(bm.CantidadMarcas) === 0 ? 'No tiene marcas: registra entrada y salida'
-      : sinSalida ? `Solo marcó ${hora(bm.PrimeraMarca)}: registra la que falta` : 'Hora real en que entró o salió';
+      : sinSalida ? `Solo marcó ${hora(bm.PrimeraMarca)}: registra la que falta` : 'Registrar una entrada o salida omitida.';
 
     const antes = metricasDia(base);
     const filaDespues = simularAjuste(r, op);
@@ -1568,18 +1570,24 @@
       : '';
     const igual = JSON.stringify(antes) === JSON.stringify(despues);
     const clase = (m) => (m.saldo < 0 ? 'is-bad' : m.saldo > 0 ? 'is-ok' : '');
+    const pendiente = extraPorAprobar(filaDespues) ? minutosExtraTolerado(filaDespues) : 0;
     $('hrAjPreview').innerHTML = `
-      <div class="hr-aj-res">
-        <span>Este día</span><strong class="${clase(antes)}">${esc(saldoTexto(antes.saldo))}</strong>
-        ${igual ? '' : `<i class="fa-solid fa-arrow-right" aria-hidden="true"></i><strong class="${clase(despues)}">${esc(saldoTexto(despues.saldo))}</strong>`}
-      </div>
-      <small>${esc(igual ? partes(antes) : partes(despues))}</small>
-      ${cambioMarcas ? `<small>Marcas: ${esc(marcasTxt(base))} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i> <b>${esc(marcasTxt(filaDespues))}</b></small>` : ''}`;
+      <div class="hr-aj-imp__tit"><i class="fa-regular fa-file-lines" aria-hidden="true"></i> Impacto del ajuste</div>
+      <div class="hr-aj-imp__fila"><span>Balance actual del día</span><strong class="${clase(antes)}">${esc(saldoTexto(antes.saldo))}</strong></div>
+      <div class="hr-aj-imp__fila"><span>Balance después del ajuste</span><strong class="${igual ? '' : clase(despues)}">${igual ? 'Sin cambios' : esc(saldoTexto(despues.saldo))}</strong></div>
+      <small class="hr-aj-imp__det">${esc(igual ? partes(antes) : partes(despues))}</small>
+      ${cambioMarcas ? `<small class="hr-aj-imp__det">Marcas: ${esc(marcasTxt(base))} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i> <b>${esc(marcasTxt(filaDespues))}</b></small>` : ''}
+      <p class="hr-aj-imp__nota">${pendiente ? `Hay ${esc(minutosTexto(pendiente))} extra pendientes de aprobación: se gestionan por separado.` : 'Las horas pendientes de aprobación se gestionan por separado.'}</p>`;
   }
 
   // Marcas del dia ya clasificadas y botones para ver las papeletas.
-  function resumenMarcasAjuste(r) {
+  function resumenMarcasAjuste(r, horario) {
     const b = HorariosMarcaciones.analizar(r);
+    const hp = String(horario || '').split('-').map((x) => x.trim()).filter(Boolean);
+    const progTxt = hp.length === 2 ? `${hp[0]} – ${hp[1]}` : 'Sin horario';
+    const marcasDia = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => hora(r['Marca' + i])).filter(Boolean);
+    const regTxt = marcasDia.length > 1 ? `${marcasDia[0]} – ${marcasDia[marcasDia.length - 1]}` : marcasDia.length ? `${marcasDia[0]} – sin salida` : 'Sin marcas';
+    const cabecera = `<div class="hr-aj-horas2"><div><small>Horario programado</small><b>${esc(progTxt)}</b></div><div><small>Marcaciones registradas</small><b>${esc(regTxt)}</b></div></div>`;
     const piezas = [];
     if (b.entradaJornada) piezas.push(`<span><small>Entrada</small><b>${esc(b.entradaJornada)}</b></span>`);
     if (b.estado === 'porOrden' || (b.estado === 'revisar' && b.retornoBreak)) {
@@ -1597,7 +1605,7 @@
         .map((n) => '<button type="button" class="hr-btn hr-btn--sm" data-pdf="' + esc(r.DNI) + '|' + esc(r.Fecha) + '|' + esc(n) + '">' +
           '<i class="fa-regular fa-file-pdf" aria-hidden="true"></i> Ver papeleta N° ' + esc(n) + '</button>').join('') + '</div>'
       : '';
-    return `<div class="hr-aj-marcas">${piezas.join('')}</div>${repetidas}${pdfs}`;
+    return `${cabecera}<div class="hr-aj-marcas">${piezas.join('')}</div>${repetidas}${pdfs}`;
   }
 
   function abrirAjuste(dni, fecha) {
@@ -1607,9 +1615,11 @@
     const a = r.Ajuste || {};
     const f = fechaPartes(fecha);
     const horario = a.HorarioOriginal || `${hora(r.HoraEntradaProgramada)}-${hora(r.HoraSalidaProgramada)}`;
-    $('hrAjTitulo').textContent = r.Ajuste ? 'Editar ajuste' : 'Ajustar día';
-    $('hrAjSub').textContent = `${r.Trabajador} · ${f.dia} ${f.corta} · Horario SIGA ${horario.replace('-', ' – ') || 'sin horario'}`;
-    $('hrAjDia').innerHTML = resumenMarcasAjuste(filaBase(r));
+    $('hrAjTitulo').textContent = r.Ajuste ? 'Editar ajuste' : 'Ajustar jornada';
+    $('hrAjSub').textContent = fechaLarga(fecha).completa;
+    $('hrAjNombre').textContent = r.Trabajador || '';
+    $('hrAjCargo').textContent = tipoTitulo(r.Cargo || '');
+    $('hrAjDia').innerHTML = resumenMarcasAjuste(filaBase(r), horario);
     $('hrAjFalta').checked = !!a.NoContarFalta;
     $('hrAjTardanza').checked = !!a.NoContarTardanza;
     $('hrAjSalida').checked = !!a.NoContarSalida;
@@ -1630,6 +1640,7 @@
     $('hrAjPagoDesde').value = a.PagoExtraDesde || hora(original.HoraSalidaProgramada) || '';
     $('hrAjPagoHasta').value = a.PagoExtraHasta || (num(original.CantidadMarcas) > 1 ? hora(original.UltimaMarca) : '');
     $('hrAjMotivo').value = a.Motivo || '';
+    $('hrAjObs').value = a.Observacion || '';
     $('hrAjQuitar').hidden = !r.Ajuste;
     $('hrAjError').hidden = true;
     actualizarAjuste();
@@ -1668,7 +1679,8 @@
       marcaSalida: ($('hrAjMarcaOn').checked && $('hrAjMarcaSalida').value) || null,
       pagoExtraDesde: ($('hrAjPagoOn').checked && $('hrAjPagoDesde').value) || null,
       pagoExtraHasta: ($('hrAjPagoOn').checked && $('hrAjPagoHasta').value) || null,
-      motivo: $('hrAjMotivo').value.trim()
+      motivo: $('hrAjMotivo').value.trim(),
+      observacion: $('hrAjObs').value.trim()
     };
     // Lo que quedo igual a SIGA no es un ajuste
     const orig = filaBase(r);

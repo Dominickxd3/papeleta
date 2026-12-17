@@ -1126,3 +1126,55 @@ body.dark .hr-fchip.is-on b { color: #0b1220; }
   .hr-dfield select { min-width: 0; width: 100%; }
   .hr-dfield input { width: 100%; }
 }
+
+
+/* ================= Ajustar jornada (rediseno) ================= */
+#hrAjModal { max-width: 520px; }
+.hr-aj-head { align-items: center; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--hr-line); }
+.hr-aj-head > div { flex: 1; min-width: 0; }
+.hr-aj-head h2 { font-size: 1.12rem; }
+.hr-aj-head .hr-sub { margin: 2px 0 0; }
+.hr-aj-head__ic { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border: 1px solid var(--hr-line); border-radius: 10px; background: var(--hr-head); color: var(--hr-text); font-size: 1.05rem; }
+#hrAjModal .hr-modal__body { gap: 16px; }
+.hr-aj-persona { display: flex; flex-direction: column; gap: 2px; }
+.hr-aj-persona b { font-size: .98rem; color: var(--hr-text); }
+.hr-aj-persona span { font-size: .82rem; color: var(--hr-muted); }
+.hr-aj-horas2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px 14px; border: 1px solid var(--hr-line); border-radius: 10px; background: var(--hr-head); }
+.hr-aj-horas2 small { display: block; font-size: .78rem; color: var(--hr-muted); }
+.hr-aj-horas2 b { display: block; margin-top: 4px; font-size: 1.05rem; font-weight: 800; color: var(--hr-text); font-variant-numeric: tabular-nums; }
+.hr-aj-dia .hr-aj-marcas > span { background: transparent; }
+.hr-aj-group legend, .hr-aj-label { font-size: .9rem; font-weight: 800; color: var(--hr-text); }
+#hrAjModal .hr-aj-opciones { grid-template-columns: 1fr; gap: 8px; }
+#hrAjModal .hr-aj-op { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px; }
+#hrAjModal .hr-aj-op > span { flex: 1; min-width: 0; }
+#hrAjModal .hr-aj-op input { order: 3; margin: 0; width: 18px; height: 18px; }
+.hr-aj-op__ic { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 8px; background: var(--hr-head); color: var(--hr-text-2); font-size: .95rem; }
+#hrAjModal .hr-aj-op.is-on .hr-aj-op__ic { background: var(--hr-accent); color: #fff; }
+body.dark #hrAjModal .hr-aj-op.is-on .hr-aj-op__ic { color: #0b1220; }
+#hrAjModal .hr-aj-extra { margin: -2px 0 4px; }
+.hr-aj-motivo-box { display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 1px solid var(--hr-line); }
+.hr-aj-motivo-box .hr-aj-chips { margin: 0; }
+.hr-aj-textarea { width: 100%; box-sizing: border-box; min-height: 70px; padding: 10px 12px; border: 1px solid var(--hr-line); border-radius: 10px; background: var(--hr-card); color: var(--hr-text); font: inherit; font-size: .88rem; resize: vertical; }
+.hr-aj-textarea:focus { outline: none; border-color: var(--hr-faint); box-shadow: 0 0 0 3px rgba(148, 163, 184, .18); }
+#hrAjModal .hr-aj-preview { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px solid var(--hr-line); border-radius: 10px; background: var(--hr-card); }
+.hr-aj-imp__tit { display: flex; align-items: center; gap: 8px; font-size: .9rem; font-weight: 800; color: var(--hr-text); }
+.hr-aj-imp__fila { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: .85rem; color: var(--hr-text-2); }
+#hrAjModal .hr-aj-imp__fila strong { font-size: .95rem; color: var(--hr-text); }
+#hrAjModal .hr-aj-imp__fila strong.is-ok { color: var(--hr-ok); }
+#hrAjModal .hr-aj-imp__fila strong.is-bad { color: var(--hr-bad); }
+#hrAjModal .hr-aj-imp__det { font-size: .78rem; color: var(--hr-muted); text-transform: none; letter-spacing: 0; }
+.hr-aj-imp__nota { margin: 2px 0 0; padding-top: 8px; border-top: 1px dashed var(--hr-line); font-size: .78rem; color: var(--hr-muted); }
+@media (max-width: 520px) {
+  .hr-aj-horas2 { grid-template-columns: 1fr 1fr; }
+  .hr-aj-horas2 b { font-size: .95rem; }
+}
+
+/* Impacto del ajuste: sin las cajas del diseno anterior */
+#hrAjModal .hr-aj-preview > div { padding: 0; border: 0; border-radius: 0; background: none; }
+#hrAjModal .hr-aj-preview > div.hr-aj-imp__tit { flex-direction: row; justify-content: flex-start; }
+#hrAjModal .hr-aj-preview > div.hr-aj-imp__fila { display: flex; flex-direction: row; justify-content: space-between; }
+#hrAjModal .hr-aj-preview span { font-size: .85rem; color: var(--hr-text-2); text-transform: none; letter-spacing: 0; }
+.hr-aj-label--sec { margin-top: 4px; }
+.hr-aj-label small { font-weight: 500; color: var(--hr-muted); }
+.hr-ajuste__obs { display: inline-block; margin-top: 2px; color: var(--hr-text-2); }
+#hrAjModal .hr-aj-op[hidden] { display: none; }

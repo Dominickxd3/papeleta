@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="../css/base/reset.css">
   <link rel="stylesheet" href="../css/layout/sidebar.css">
   <link rel="stylesheet" href="../css/layout/topbar.css">
-  <link rel="stylesheet" href="../css/pages/horarios.page.css?v=20261217-fechas">
+  <link rel="stylesheet" href="../css/pages/horarios.page.css?v=20261217-obs2">
 </head>
 <body>
   <script>
@@ -327,58 +327,62 @@
   <div class="hr-modal-overlay" id="hrAjOverlay" hidden></div>
   <div class="hr-modal" id="hrAjModal" role="dialog" aria-modal="true" aria-labelledby="hrAjTitulo" hidden>
     <form id="hrAjForm" novalidate>
-      <header class="hr-modal__head">
+      <header class="hr-modal__head hr-aj-head">
+        <span class="hr-aj-head__ic" aria-hidden="true"><i class="fa-regular fa-pen-to-square"></i></span>
         <div>
-          <h2 id="hrAjTitulo">Ajustar día</h2>
+          <h2 id="hrAjTitulo">Ajustar jornada</h2>
           <p class="hr-sub" id="hrAjSub"></p>
         </div>
         <button type="button" class="hr-icon-btn" id="hrAjCerrar" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
       </header>
 
       <div class="hr-modal__body">
+        <div class="hr-aj-persona"><b id="hrAjNombre"></b><span id="hrAjCargo"></span></div>
         <div class="hr-aj-dia" id="hrAjDia"></div>
 
         <fieldset class="hr-aj-group">
-          <legend>¿Qué quieres hacer?</legend>
+          <legend>Tipo de ajuste</legend>
           <div class="hr-aj-opciones">
-            <label class="hr-aj-op" id="hrAjFaltaFila"><input type="checkbox" id="hrAjFalta"><span><b>Justificar la falta</b><small id="hrAjFaltaMin"></small></span></label>
-            <label class="hr-aj-op" id="hrAjTardanzaFila"><input type="checkbox" id="hrAjTardanza"><span><b>No descontar la tardanza</b><small id="hrAjTardanzaMin"></small></span></label>
-            <label class="hr-aj-op" id="hrAjSalidaFila"><input type="checkbox" id="hrAjSalida"><span><b>No descontar la salida antes</b><small id="hrAjSalidaMin"></small></span></label>
-            <label class="hr-aj-op" id="hrAjExtraFila"><input type="checkbox" id="hrAjExtra"><span><b>No sumar el tiempo extra</b><small id="hrAjExtraMin"></small></span></label>
-            <label class="hr-aj-op" id="hrAjMarcaFila"><input type="checkbox" id="hrAjMarcaOn"><span><b>Registrar marca olvidada</b><small id="hrAjMarcaTxt">Hora real en que entró o salió</small></span></label>
-            <label class="hr-aj-op" id="hrAjUsaFila"><input type="checkbox" id="hrAjUsaOn"><span><b>Usar sus horas a favor</b><small id="hrAjUsaTxt">Descontar un rango de su saldo</small></span></label>
-            <label class="hr-aj-op" id="hrAjPagoFila"><input type="checkbox" id="hrAjPagoOn"><span><b>Horas extra pagadas aparte</b><small id="hrAjPagoTxt">Se pagan por separado: no suman a su saldo</small></span></label>
-            <label class="hr-aj-op" id="hrAjHorarioFila"><input type="checkbox" id="hrAjHorarioOn"><span><b>Corregir el horario</b><small>Si el de SIGA no es el correcto</small></span></label>
-          </div>
-          <div class="hr-aj-extra" id="hrAjMarcaCampos" hidden>
-            <label class="hr-field"><span>Entró a las</span><input type="time" id="hrAjMarcaEntrada"></label>
-            <label class="hr-field"><span>Salió a las</span><input type="time" id="hrAjMarcaSalida"></label>
-          </div>
-          <div class="hr-aj-extra" id="hrAjUsaCampos" hidden>
-            <label class="hr-field"><span>Desde</span><input type="time" id="hrAjUsaDesde"></label>
-            <label class="hr-field"><span>Hasta</span><input type="time" id="hrAjUsaHasta"></label>
-            <p class="hr-aj-usa" id="hrAjUsaMin" aria-live="polite"></p>
-          </div>
-          <div class="hr-aj-extra" id="hrAjPagoCampos" hidden>
-            <label class="hr-field"><span>Desde</span><input type="time" id="hrAjPagoDesde"></label>
-            <label class="hr-field"><span>Hasta</span><input type="time" id="hrAjPagoHasta"></label>
-            <p class="hr-aj-usa" id="hrAjPagoMin" aria-live="polite"></p>
-          </div>
-          <div class="hr-aj-extra" id="hrAjHorarioCampos" hidden>
-            <label class="hr-field"><span>Entrada</span><input type="time" id="hrAjEntrada"></label>
-            <label class="hr-field"><span>Salida</span><input type="time" id="hrAjSalidaHora"></label>
+            <label class="hr-aj-op" id="hrAjFaltaFila"><i class="hr-aj-op__ic fa-solid fa-user-check" aria-hidden="true"></i><span><b>Justificar la falta</b><small id="hrAjFaltaMin"></small></span><input type="checkbox" id="hrAjFalta"></label>
+            <label class="hr-aj-op" id="hrAjTardanzaFila"><i class="hr-aj-op__ic fa-solid fa-hourglass-half" aria-hidden="true"></i><span><b>No descontar la tardanza</b><small id="hrAjTardanzaMin"></small></span><input type="checkbox" id="hrAjTardanza"></label>
+            <label class="hr-aj-op" id="hrAjSalidaFila"><i class="hr-aj-op__ic fa-solid fa-door-open" aria-hidden="true"></i><span><b>No descontar la salida antes</b><small id="hrAjSalidaMin"></small></span><input type="checkbox" id="hrAjSalida"></label>
+            <label class="hr-aj-op" id="hrAjExtraFila"><i class="hr-aj-op__ic fa-solid fa-ban" aria-hidden="true"></i><span><b>No sumar el tiempo extra</b><small id="hrAjExtraMin"></small></span><input type="checkbox" id="hrAjExtra"></label>
+            <label class="hr-aj-op" id="hrAjMarcaFila"><i class="hr-aj-op__ic fa-solid fa-fingerprint" aria-hidden="true"></i><span><b>Corregir marcaciones</b><small id="hrAjMarcaTxt">Registrar una entrada o salida omitida.</small></span><input type="checkbox" id="hrAjMarcaOn"></label>
+            <div class="hr-aj-extra" id="hrAjMarcaCampos" hidden>
+              <label class="hr-field"><span>Entró a las</span><input type="time" id="hrAjMarcaEntrada"></label>
+              <label class="hr-field"><span>Salió a las</span><input type="time" id="hrAjMarcaSalida"></label>
+            </div>
+            <label class="hr-aj-op" id="hrAjUsaFila"><i class="hr-aj-op__ic fa-solid fa-scale-balanced" aria-hidden="true"></i><span><b>Compensar con horas a favor</b><small id="hrAjUsaTxt">Utilizar el saldo disponible del trabajador.</small></span><input type="checkbox" id="hrAjUsaOn"></label>
+            <div class="hr-aj-extra" id="hrAjUsaCampos" hidden>
+              <label class="hr-field"><span>Desde</span><input type="time" id="hrAjUsaDesde"></label>
+              <label class="hr-field"><span>Hasta</span><input type="time" id="hrAjUsaHasta"></label>
+              <p class="hr-aj-usa" id="hrAjUsaMin" aria-live="polite"></p>
+            </div>
+            <label class="hr-aj-op" id="hrAjPagoFila"><i class="hr-aj-op__ic fa-solid fa-wallet" aria-hidden="true"></i><span><b>Registrar pago de horas extra</b><small id="hrAjPagoTxt">Excluir del balance las horas pagadas por separado.</small></span><input type="checkbox" id="hrAjPagoOn"></label>
+            <div class="hr-aj-extra" id="hrAjPagoCampos" hidden>
+              <label class="hr-field"><span>Desde</span><input type="time" id="hrAjPagoDesde"></label>
+              <label class="hr-field"><span>Hasta</span><input type="time" id="hrAjPagoHasta"></label>
+              <p class="hr-aj-usa" id="hrAjPagoMin" aria-live="polite"></p>
+            </div>
+            <label class="hr-aj-op" id="hrAjHorarioFila"><i class="hr-aj-op__ic fa-regular fa-calendar-check" aria-hidden="true"></i><span><b>Modificar horario programado</b><small>Corregir el horario registrado en SIGA.</small></span><input type="checkbox" id="hrAjHorarioOn"></label>
+            <div class="hr-aj-extra" id="hrAjHorarioCampos" hidden>
+              <label class="hr-field"><span>Entrada</span><input type="time" id="hrAjEntrada"></label>
+              <label class="hr-field"><span>Salida</span><input type="time" id="hrAjSalidaHora"></label>
+            </div>
           </div>
         </fieldset>
 
-        <label class="hr-field hr-aj-motivo">
-          <span>Motivo <b class="hr-txt-bad">*</b></span>
-          <textarea id="hrAjMotivo" rows="3" maxlength="300" placeholder="Ej.: Comisión de servicio autorizada por gerencia"></textarea>
-        </label>
-        <div class="hr-aj-chips" id="hrAjChips" aria-label="Motivos frecuentes">
-          <button type="button" class="hr-chip" data-motivo="Olvidó marcar">Olvidó marcar</button>
-          <button type="button" class="hr-chip" data-motivo="Error del reloj">Error del reloj</button>
-          <button type="button" class="hr-chip" data-motivo="Autorizado por jefe">Autorizado por jefe</button>
-          <button type="button" class="hr-chip" data-motivo="Comisión de servicio">Comisión de servicio</button>
+        <div class="hr-aj-motivo-box">
+          <label for="hrAjMotivo" class="hr-aj-label">Motivo del ajuste <b class="hr-txt-bad">*</b></label>
+          <div class="hr-aj-chips" id="hrAjChips" aria-label="Motivos frecuentes">
+            <button type="button" class="hr-chip" data-motivo="Olvidó marcar">Olvidó marcar</button>
+            <button type="button" class="hr-chip" data-motivo="Error del reloj">Error del reloj</button>
+            <button type="button" class="hr-chip" data-motivo="Autorizado por jefe">Autorizado por jefe</button>
+            <button type="button" class="hr-chip" data-motivo="Comisión de servicio">Comisión de servicio</button>
+          </div>
+          <textarea id="hrAjMotivo" class="hr-aj-textarea" rows="3" maxlength="300" placeholder="Describe el motivo del ajuste…"></textarea>
+          <label for="hrAjObs" class="hr-aj-label hr-aj-label--sec">Observación <small>(opcional)</small></label>
+          <textarea id="hrAjObs" class="hr-aj-textarea" rows="2" maxlength="500" placeholder="Algo a tener en cuenta sobre este ajuste…"></textarea>
         </div>
 
         <div class="hr-aj-preview" id="hrAjPreview" aria-live="polite"></div>
@@ -428,7 +432,7 @@
   <script src="../js/api/api-client.js"></script>
   <script src="../js/api/auth.api.js"></script>
   <script src="../js/utils/horarios-marcaciones.js?v=20261217-breaktramo"></script>
-  <script src="../js/controllers/horarios.controller.js?v=20261217-excel"></script>
+  <script src="../js/controllers/horarios.controller.js?v=20261217-obs"></script>
   <script src="../js/sidebar.js"></script>
 </body>
 </html>
