@@ -218,7 +218,7 @@ function registerHorariosRoutes(app, deps) {
       .query(`
         SELECT h.IdAjuste, LTRIM(RTRIM(h.DNI)) AS DNI, CONVERT(char(10), h.Fecha, 23) AS Fecha,
                NoContarFalta, NoContarTardanza, NoContarSalida, NoContarExtra,
-               HoraEntrada, HoraSalida, UsaSaldoDesde, UsaSaldoHasta, MarcaEntrada, MarcaSalida, ExtraAprobado,
+               HoraEntrada, HoraSalida, UsaSaldoDesde, UsaSaldoHasta, MarcaEntrada, MarcaSalida, ExtraAprobado, PagoExtraDesde, PagoExtraHasta,
                Motivo, UsuarioRegistro, FechaRegistro, UsuarioModifica, FechaModifica,
                ap.Usuario AS ExtraAprobadoPor, ap.NombreUsuario AS ExtraAprobadoNombre, ap.FechaHora AS ExtraAprobadoFecha
         FROM dbo.TBL_GGHH_HorarioAjuste h
@@ -246,6 +246,8 @@ function registerHorariosRoutes(app, deps) {
         HoraSalida: a.HoraSalida ? a.HoraSalida.trim() : null,
         UsaSaldoDesde: a.UsaSaldoDesde ? a.UsaSaldoDesde.trim() : null,
         UsaSaldoHasta: a.UsaSaldoHasta ? a.UsaSaldoHasta.trim() : null,
+        PagoExtraDesde: a.PagoExtraDesde ? a.PagoExtraDesde.trim() : null,
+        PagoExtraHasta: a.PagoExtraHasta ? a.PagoExtraHasta.trim() : null,
         MarcaEntrada: a.MarcaEntrada ? a.MarcaEntrada.trim() : null,
         MarcaSalida: a.MarcaSalida ? a.MarcaSalida.trim() : null,
         ExtraAprobado: !!a.ExtraAprobado,
@@ -345,6 +347,9 @@ function registerHorariosRoutes(app, deps) {
       // Marca olvidada: hora real en que entro o salio.
       const marcaEntrada = b.marcaEntrada ? String(b.marcaEntrada).trim() : null;
       const marcaSalida = b.marcaSalida ? String(b.marcaSalida).trim() : null;
+      // Horas extra pagadas aparte: rango que se paga por separado y no suma al saldo.
+      const pagoDesde = b.pagoExtraDesde ? String(b.pagoExtraDesde).trim() : null;
+      const pagoHasta = b.pagoExtraHasta ? String(b.pagoExtraHasta).trim() : null;
       const flags = {
         falta: !!b.noContarFalta,
         tardanza: !!b.noContarTardanza,
@@ -371,8 +376,14 @@ function registerHorariosRoutes(app, deps) {
       if (marcaEntrada && marcaSalida && aMin(marcaSalida) <= aMin(marcaEntrada)) {
         return res.status(400).json({ success: false, message: 'La marca de salida debe ser mayor que la de entrada' });
       }
+      if (!horaOk(pagoDesde) || !horaOk(pagoHasta) || !!pagoDesde !== !!pagoHasta) {
+        return res.status(400).json({ success: false, message: 'En horas extra pagadas aparte indica desde y hasta (HH:MM)' });
+      }
+      if (pagoDesde && aMin(pagoHasta) <= aMin(pagoDesde)) {
+        return res.status(400).json({ success: false, message: 'En horas extra pagadas aparte, "hasta" debe ser mayor que "desde"' });
+      }
       if (!flags.falta && !flags.tardanza && !flags.salida && !flags.extra && !horaEntrada && !horaSalida && !usaDesde &&
-        !marcaEntrada && !marcaSalida) {
+        !marcaEntrada && !marcaSalida && !pagoDesde) {
         return res.status(400).json({ success: false, message: 'Elige al menos un ajuste' });
       }
 
@@ -395,6 +406,8 @@ function registerHorariosRoutes(app, deps) {
         .input('UsaHasta', sql.Char(5), usaHasta)
         .input('MarcaEntrada', sql.Char(5), marcaEntrada)
         .input('MarcaSalida', sql.Char(5), marcaSalida)
+        .input('PagoDesde', sql.Char(5), pagoDesde)
+        .input('PagoHasta', sql.Char(5), pagoHasta)
         .input('Motivo', sql.NVarChar(300), motivo)
         .input('Usuario', sql.VarChar(80), usuario);
 
@@ -411,7 +424,8 @@ function registerHorariosRoutes(app, deps) {
              SET NoContarFalta = @Falta, NoContarTardanza = @Tardanza, NoContarSalida = @Salida, NoContarExtra = @Extra,
                  HoraEntrada = @HoraEntrada, HoraSalida = @HoraSalida,
                  UsaSaldoDesde = @UsaDesde, UsaSaldoHasta = @UsaHasta,
-                 MarcaEntrada = @MarcaEntrada, MarcaSalida = @MarcaSalida, Motivo = @Motivo,
+                 MarcaEntrada = @MarcaEntrada, MarcaSalida = @MarcaSalida,
+                 PagoExtraDesde = @PagoDesde, PagoExtraHasta = @PagoHasta, Motivo = @Motivo,
                  UsuarioModifica = @Usuario, FechaModifica = GETDATE()
            WHERE IdAjuste = @Id`);
         id = anterior.IdAjuste;
@@ -419,14 +433,14 @@ function registerHorariosRoutes(app, deps) {
         const ins = await reqDb().query(`
           INSERT INTO dbo.TBL_GGHH_HorarioAjuste
             (DNI, Fecha, NoContarFalta, NoContarTardanza, NoContarSalida, NoContarExtra, HoraEntrada, HoraSalida,
-             UsaSaldoDesde, UsaSaldoHasta, MarcaEntrada, MarcaSalida, Motivo, UsuarioRegistro)
+             UsaSaldoDesde, UsaSaldoHasta, MarcaEntrada, MarcaSalida, PagoExtraDesde, PagoExtraHasta, Motivo, UsuarioRegistro)
           OUTPUT INSERTED.IdAjuste
           VALUES (@DNI, @Fecha, @Falta, @Tardanza, @Salida, @Extra, @HoraEntrada, @HoraSalida,
-                  @UsaDesde, @UsaHasta, @MarcaEntrada, @MarcaSalida, @Motivo, @Usuario)`);
+                  @UsaDesde, @UsaHasta, @MarcaEntrada, @MarcaSalida, @PagoDesde, @PagoHasta, @Motivo, @Usuario)`);
         id = ins.recordset?.[0]?.IdAjuste;
       }
 
-      const nuevo = { dni, fecha: isoDate(fecha), ...flags, horaEntrada, horaSalida, usaSaldoDesde: usaDesde, usaSaldoHasta: usaHasta, marcaEntrada, marcaSalida, motivo };
+      const nuevo = { dni, fecha: isoDate(fecha), ...flags, horaEntrada, horaSalida, usaSaldoDesde: usaDesde, usaSaldoHasta: usaHasta, marcaEntrada, marcaSalida, pagoExtraDesde: pagoDesde, pagoExtraHasta: pagoHasta, motivo };
       await auditar(req, anterior ? 'EDITAR' : 'CREAR', id, anterior, nuevo, motivo);
       return res.json({ success: true, idAjuste: id, message: anterior ? 'Ajuste actualizado' : 'Ajuste registrado' });
     } catch (error) {
@@ -457,7 +471,7 @@ function registerHorariosRoutes(app, deps) {
         // Si el ajuste solo existia para aprobar el extra, al quitarla se anula
         const soloExtra = !anterior.NoContarFalta && !anterior.NoContarTardanza && !anterior.NoContarSalida &&
           !anterior.NoContarExtra && !anterior.HoraEntrada && !anterior.HoraSalida && !anterior.UsaSaldoDesde &&
-          !anterior.MarcaEntrada && !anterior.MarcaSalida;
+          !anterior.MarcaEntrada && !anterior.MarcaSalida && !anterior.PagoExtraDesde;
         await getPool().request()
           .input('Id', sql.Int, anterior.IdAjuste)
           .input('Aprobado', sql.Bit, aprobar)

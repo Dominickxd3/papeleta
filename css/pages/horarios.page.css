@@ -807,3 +807,33 @@ body.dark .hr-modal {
 .hr-extra-btn.is-ok:hover { filter: none; background: var(--hr-ok-bg); border-style: dashed; }
 .hr-txt-pend { color: var(--hr-accent); }
 body.dark .hr-extra-btn:not(.is-ok) { color: #0b1220; }
+
+/* Horas extra pagadas aparte */
+.hr-txt-pago { color: #7c3aed; }
+body.dark .hr-txt-pago { color: #c4b5fd; }
+
+/* ---------- Celular: correcciones ---------- */
+@media (max-width: 760px) {
+  /* Historial: todo el panel hace scroll (antes la lista de dias quedaba con altura 0) */
+  .hr-drawer { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .hr-drawer__body { flex: none; min-height: auto; overflow: visible; }
+  /* Tarjetas del saldo en 2 columnas y mas compactas */
+  .hr-cuenta, .hr-cuenta--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .hr-cuenta__box { padding: 10px 12px; }
+  .hr-cuenta__num { font-size: 1.1rem; }
+  .hr-cuenta__det { font-size: .74rem; }
+  .hr-cuenta__box--saldo { grid-column: 1 / -1; }
+  /* Listado: la etiqueta no se parte ("Trabajad / or") */
+  .hr-row td::before { flex: 0 0 auto; white-space: nowrap; }
+  .hr-row td > * { min-width: 0; }
+  /* Saldos: titulo arriba, acciones debajo */
+  .hr-saldos__head { flex-wrap: wrap; }
+  .hr-saldos__head h2 { flex: 1 1 100%; }
+  /* Dia del historial: estado y boton de aprobar caben en su columna */
+  .hr-dia__estado { justify-content: flex-end; }
+  .hr-extra-btn { height: auto; min-height: 30px; padding: 4px 10px; white-space: normal; text-align: left; }
+}
+@media (max-width: 760px) {
+  .hr-cuenta--4 .hr-cuenta__box--saldo { grid-column: auto; }
+  .hr-drawer__head { position: sticky; top: 0; z-index: 3; background: var(--hr-card); }
+}

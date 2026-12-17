@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="../css/base/reset.css">
   <link rel="stylesheet" href="../css/layout/sidebar.css">
   <link rel="stylesheet" href="../css/layout/topbar.css">
-  <link rel="stylesheet" href="../css/pages/horarios.page.css?v=20261217-azul">
+  <link rel="stylesheet" href="../css/pages/horarios.page.css?v=20261217-movil">
 </head>
 <body>
   <script>
@@ -343,6 +343,7 @@
             <label class="hr-aj-op" id="hrAjExtraFila"><input type="checkbox" id="hrAjExtra"><span><b>No sumar el tiempo extra</b><small id="hrAjExtraMin"></small></span></label>
             <label class="hr-aj-op" id="hrAjMarcaFila"><input type="checkbox" id="hrAjMarcaOn"><span><b>Registrar marca olvidada</b><small id="hrAjMarcaTxt">Hora real en que entró o salió</small></span></label>
             <label class="hr-aj-op" id="hrAjUsaFila"><input type="checkbox" id="hrAjUsaOn"><span><b>Usar sus horas a favor</b><small id="hrAjUsaTxt">Descontar un rango de su saldo</small></span></label>
+            <label class="hr-aj-op" id="hrAjPagoFila"><input type="checkbox" id="hrAjPagoOn"><span><b>Horas extra pagadas aparte</b><small id="hrAjPagoTxt">Se pagan por separado: no suman a su saldo</small></span></label>
             <label class="hr-aj-op" id="hrAjHorarioFila"><input type="checkbox" id="hrAjHorarioOn"><span><b>Corregir el horario</b><small>Si el de SIGA no es el correcto</small></span></label>
           </div>
           <div class="hr-aj-extra" id="hrAjMarcaCampos" hidden>
@@ -353,6 +354,11 @@
             <label class="hr-field"><span>Desde</span><input type="time" id="hrAjUsaDesde"></label>
             <label class="hr-field"><span>Hasta</span><input type="time" id="hrAjUsaHasta"></label>
             <p class="hr-aj-usa" id="hrAjUsaMin" aria-live="polite"></p>
+          </div>
+          <div class="hr-aj-extra" id="hrAjPagoCampos" hidden>
+            <label class="hr-field"><span>Desde</span><input type="time" id="hrAjPagoDesde"></label>
+            <label class="hr-field"><span>Hasta</span><input type="time" id="hrAjPagoHasta"></label>
+            <p class="hr-aj-usa" id="hrAjPagoMin" aria-live="polite"></p>
           </div>
           <div class="hr-aj-extra" id="hrAjHorarioCampos" hidden>
             <label class="hr-field"><span>Entrada</span><input type="time" id="hrAjEntrada"></label>
@@ -417,7 +423,7 @@
   <script src="../js/api/api-client.js"></script>
   <script src="../js/api/auth.api.js"></script>
   <script src="../js/utils/horarios-marcaciones.js?v=20261217-breaktramo"></script>
-  <script src="../js/controllers/horarios.controller.js?v=20261217-azul"></script>
+  <script src="../js/controllers/horarios.controller.js?v=20261217-pago"></script>
   <script src="../js/sidebar.js"></script>
 </body>
 </html>

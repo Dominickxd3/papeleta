@@ -154,7 +154,20 @@
     const entrada = aMinutos(r.HoraEntradaProgramada);
     if (ultima === null || salida === null) return 0;
     if (entrada !== null && salida <= entrada) return 0; // turnos que cruzan medianoche: no se calcula
-    return Math.max(0, ultima - salida);
+    return Math.max(0, ultima - salida - minutosPagadosAparte(r));
+  }
+
+  // Horas extra pagadas aparte (ajuste): la parte del rango que cae despues de
+  // su hora de salida no suma a su saldo, porque se paga por separado.
+  function minutosPagadosAparte(r) {
+    const a = r.Ajuste;
+    if (!a || !a.PagoExtraDesde || !a.PagoExtraHasta || num(r.CantidadMarcas) < 2) return 0;
+    const ultima = aMinutos(r.UltimaMarca);
+    const salida = aMinutos(r.HoraSalidaProgramada);
+    const d = aMinutos(a.PagoExtraDesde);
+    const h = aMinutos(a.PagoExtraHasta);
+    if ([ultima, salida, d, h].some((x) => x === null) || ultima <= salida) return 0;
+    return Math.max(0, Math.min(h, ultima) - Math.max(d, salida));
   }
   const tieneExtra = (r) => minutosExtra(r) > 0;
 
@@ -511,7 +524,9 @@
       ? `<div class="hr-sub">${minutosTexto(salidaAntesNeta(r))} antes</div>`
       : extraPorAprobar(r) ? `<div class="hr-sub hr-txt-pend">+${minutosTexto(minutosExtraTolerado(r))} extra · por aprobar</div>`
         : extra ? `<div class="hr-sub hr-txt-ok">+${minutosTexto(extra)} extra${requiereAprobarExtra(r) ? ' · aprobado' : ''}</div>` : '';
-    return `<span class="hr-time ${clase}" title="${marcasTitulo(r)}">${esc(hora(r.UltimaMarca))}</span>${sub}`;
+    const pagado = minutosPagadosAparte(r);
+    const subPago = pagado ? `<div class="hr-sub hr-txt-pago">${minutosTexto(pagado)} pagadas aparte</div>` : '';
+    return `<span class="hr-time ${clase}" title="${marcasTitulo(r)}">${esc(hora(r.UltimaMarca))}</span>${sub}${subPago}`;
   }
 
   function filaDetalle(r) {
@@ -643,6 +658,8 @@
       if (ev.salida + ev.permiso) s.diasDebeSalida = (s.diasDebeSalida || 0) + 1;
       const extra = minutosExtra(r);
       if (extra) { s.diasExtra += 1; s.minExtra += extra; }
+      const pagado = minutosPagadosAparte(r);
+      if (pagado) { s.pagado = (s.pagado || 0) + pagado; s.diasPagado = (s.diasPagado || 0) + 1; }
       if (extraPorAprobar(r)) { s.extraPend = (s.extraPend || 0) + minutosExtraTolerado(r); s.diasExtraPend = (s.diasExtraPend || 0) + 1; }
       const usa = minutosUsaSaldo(r);
       if (usa) { s.usaSaldo = (s.usaSaldo || 0) + usa; s.diasUsaSaldo = (s.diasUsaSaldo || 0) + 1; }
@@ -1023,6 +1040,7 @@
           <span class="hr-cuenta__label">Tiempo a favor</span>
           <strong class="hr-cuenta__num is-ok">${minutosTexto(s.minExtra)}</strong>
           <span class="hr-cuenta__det">${s.diasExtra ? `Se quedó después de hora ${plural(s.diasExtra, 'día', 'días')}` : 'No tuvo tiempo extra'}</span>
+          ${s.pagado ? `<span class="hr-cuenta__det hr-txt-pago">Pagadas aparte: ${minutosTexto(s.pagado)} (${plural(s.diasPagado, 'día', 'días')})</span>` : ''}
           ${s.extraPend ? `<span class="hr-cuenta__det hr-txt-warn">Por aprobar: ${minutosTexto(s.extraPend)} (${plural(s.diasExtraPend, 'día', 'días')})</span>` : ''}
         </div>
         <span class="hr-cuenta__op" aria-hidden="true">−</span>
@@ -1231,6 +1249,7 @@
         { header: 'Salida antes a descontar (min)', key: 'ms', width: 14 },
         { header: 'Tiempo extra (min)', key: 'ex', width: 12 },
         { header: 'Extra por aprobar (min)', key: 'exp', width: 13 },
+        { header: 'Extra pagado aparte (min)', key: 'pag', width: 13 },
         { header: 'Compensación a reponer (min)', key: 'co', width: 14 },
         { header: 'Horas a favor usadas (min)', key: 'us', width: 14 },
         { header: 'Justificado con papeleta (min)', key: 'ju', width: 14 },
@@ -1244,7 +1263,7 @@
           trab: s.Trabajador, dni: s.DNI, cargo: tipoTitulo(s.Cargo), area: areaDe.get(s.DNI),
           dias: s.conMarca, sin: s.sinMarca, fj: s.faltasJustificadas || 0, vac: s.vacaciones || 0,
           dt: s.diasTarde, mt: s.debeTarde, ds: s.salidas, ms: s.debeSalidas,
-          ex: s.minExtra, exp: s.extraPend || 0, co: s.debeCompensa, us: s.usaSaldo, ju: s.justificado, saldo: s.balance, saldoTxt: saldoTexto(s.balance),
+          ex: s.minExtra, exp: s.extraPend || 0, pag: s.pagado || 0, co: s.debeCompensa, us: s.usaSaldo, ju: s.justificado, saldo: s.balance, saldoTxt: saldoTexto(s.balance),
           pap: s.papeletas, hp: Number(s.horas.toFixed(2))
         });
         const c = row.getCell('saldoTxt');
@@ -1276,6 +1295,8 @@
         { header: 'Tiempo extra (min)', key: 'ex', width: 10 },
         { header: 'Extra por aprobar (min)', key: 'exp', width: 11 },
         { header: 'Extra aprobado por', key: 'exPor', width: 22 },
+        { header: 'Extra pagado aparte (min)', key: 'pag', width: 12 },
+        { header: 'Pagado aparte (rango)', key: 'pagRango', width: 15 },
         { header: 'Fecha de aprobación', key: 'exFecha', width: 18 },
         { header: 'A descontar (min)', key: 'desc', width: 11 },
         { header: 'Papeleta N°', key: 'np', width: 12 },
@@ -1308,6 +1329,8 @@
           ms: saleAntes(r) ? salidaAntesNeta(r) : 0,
           ex: minutosExtra(r),
           exp: extraPorAprobar(r) ? minutosExtraTolerado(r) : 0,
+          pag: minutosPagadosAparte(r),
+          pagRango: a && a.PagoExtraDesde ? `${a.PagoExtraDesde} - ${a.PagoExtraHasta}` : '',
           exPor: a && a.ExtraAprobado ? (a.ExtraAprobadoNombre || a.ExtraAprobadoPor || '') : '',
           exFecha: a && a.ExtraAprobado && a.ExtraAprobadoFecha ? aprobadoPorTexto({ ExtraAprobado: true, ExtraAprobadoFecha: a.ExtraAprobadoFecha }) : '',
           desc: ev.tarde + ev.salida + ev.permiso + compensacionDia(r).minutos + minutosUsaSaldo(r),
@@ -1397,6 +1420,9 @@
     }
     if (a.HoraEntrada || a.HoraSalida) partes.push(`horario corregido ${a.HoraEntrada || '—'} – ${a.HoraSalida || '—'} (era ${a.HorarioOriginal.replace('-', ' – ')})`);
     if (a.ExtraAprobado) partes.push(`horas extra aprobadas${aprobadoPorTexto(a) ? ` por ${aprobadoPorTexto(a)}` : ''}`);
+    if (a.PagoExtraDesde && a.PagoExtraHasta) {
+      partes.push(`horas extra pagadas aparte de ${a.PagoExtraDesde} a ${a.PagoExtraHasta}`);
+    }
     if (a.UsaSaldoDesde && a.UsaSaldoHasta) {
       const min = aMinutos(a.UsaSaldoHasta) - aMinutos(a.UsaSaldoDesde);
       partes.push(`usó horas a favor de ${a.UsaSaldoDesde} a ${a.UsaSaldoHasta} (${minutosTexto(min)})`);
@@ -1440,13 +1466,14 @@
   function simularAjuste(r, op) {
     const base = filaBase(r);
     if (!(op.falta || op.tardanza || op.salida || op.extra || op.entrada || op.salidaHora || (op.usaDesde && op.usaHasta) ||
-      op.marcaEntrada || op.marcaSalida)) return base;
+      op.marcaEntrada || op.marcaSalida || (op.pagoDesde && op.pagoHasta))) return base;
     const d = { ...base, Ajuste: {
       NoContarFalta: !!op.falta, NoContarTardanza: !!op.tardanza, NoContarSalida: !!op.salida, NoContarExtra: !!op.extra,
       HoraEntrada: op.entrada || null, HoraSalida: op.salidaHora || null,
       UsaSaldoDesde: op.usaDesde || null, UsaSaldoHasta: op.usaHasta || null,
       MarcaEntrada: op.marcaEntrada || null, MarcaSalida: op.marcaSalida || null,
       ExtraAprobado: !!(r.Ajuste && r.Ajuste.ExtraAprobado),
+      PagoExtraDesde: op.pagoDesde || null, PagoExtraHasta: op.pagoHasta || null,
       HorarioOriginal: `${hora(base.HoraEntradaProgramada)}-${hora(base.HoraSalidaProgramada)}`
     } };
     if (op.marcaEntrada || op.marcaSalida) aplicarMarcasFila(d, op.marcaEntrada, op.marcaSalida);
@@ -1472,7 +1499,7 @@
     const salida = ev.salida + ev.permiso;
     const usa = minutosUsaSaldo(d);
     return { falta: esSinMarca(d), tarde: ev.tarde, salida, compensa: comp.minutos, provisional: comp.breakPorRevisar,
-      extra, usa, saldo: extra - (ev.tarde + salida + comp.minutos + usa) };
+      extra, usa, pagado: minutosPagadosAparte(d), saldo: extra - (ev.tarde + salida + comp.minutos + usa) };
   }
 
   function opcionesAjuste() {
@@ -1484,7 +1511,9 @@
       usaDesde: $('hrAjUsaOn').checked ? $('hrAjUsaDesde').value || '' : '',
       usaHasta: $('hrAjUsaOn').checked ? $('hrAjUsaHasta').value || '' : '',
       marcaEntrada: $('hrAjMarcaOn').checked ? $('hrAjMarcaEntrada').value || '' : '',
-      marcaSalida: $('hrAjMarcaOn').checked ? $('hrAjMarcaSalida').value || '' : ''
+      marcaSalida: $('hrAjMarcaOn').checked ? $('hrAjMarcaSalida').value || '' : '',
+      pagoDesde: $('hrAjPagoOn').checked ? $('hrAjPagoDesde').value || '' : '',
+      pagoHasta: $('hrAjPagoOn').checked ? $('hrAjPagoHasta').value || '' : ''
     };
   }
 
@@ -1525,6 +1554,11 @@
     $('hrAjHorarioCampos').hidden = !$('hrAjHorarioOn').checked;
     $('hrAjMarcaFila').classList.toggle('is-on', $('hrAjMarcaOn').checked);
     $('hrAjMarcaCampos').hidden = !$('hrAjMarcaOn').checked;
+    // Pagadas aparte: solo si se quedo despues de su hora de salida
+    const tiempoDespues = soloHorario.extra + minutosPagadosAparte(simularAjuste(r, op));
+    $('hrAjPagoFila').hidden = !tiempoDespues && !$('hrAjPagoOn').checked && !minutosExtraBruto(filaBase(r));
+    $('hrAjPagoFila').classList.toggle('is-on', $('hrAjPagoOn').checked);
+    $('hrAjPagoCampos').hidden = !$('hrAjPagoOn').checked;
     const bm = filaBase(r);
     const sinSalida = num(bm.CantidadMarcas) < 2;
     $('hrAjMarcaTxt').textContent = num(bm.CantidadMarcas) === 0 ? 'No tiene marcas: registra entrada y salida'
@@ -1541,13 +1575,19 @@
       m.salida ? `salida antes ${minutosTexto(m.salida)}` : '',
       m.compensa ? `por compensar ${minutosTexto(m.compensa)}${m.provisional ? ' (provisional)' : ''}` : '',
       m.usa ? `horas a favor usadas ${minutosTexto(m.usa)}` : '',
-      m.extra ? `extra ${minutosTexto(m.extra)}` : ''
+      m.extra ? `extra ${minutosTexto(m.extra)}` : '',
+      m.pagado ? `pagadas aparte ${minutosTexto(m.pagado)}` : ''
     ].filter(Boolean).join(' · ') || 'sin descuentos';
     // Minutos del rango de horas a favor
     const ud = aMinutos(op.usaDesde);
     const uh = aMinutos(op.usaHasta);
     $('hrAjUsaMin').textContent = ud !== null && uh !== null
       ? (uh > ud ? `Se descuentan ${minutosTexto(uh - ud)} de su saldo` : '"Hasta" debe ser mayor que "desde"')
+      : '';
+    const pd = aMinutos(op.pagoDesde);
+    const ph = aMinutos(op.pagoHasta);
+    $('hrAjPagoMin').textContent = pd !== null && ph !== null
+      ? (ph > pd ? `${minutosTexto(despues.pagado)} se pagan aparte y no suman a su saldo` : '"Hasta" debe ser mayor que "desde"')
       : '';
     const igual = JSON.stringify(antes) === JSON.stringify(despues);
     const clase = (m) => (m.saldo < 0 ? 'is-bad' : m.saldo > 0 ? 'is-ok' : '');
@@ -1608,6 +1648,10 @@
     // Rango sugerido: desde que salio hasta su hora de salida
     $('hrAjUsaDesde').value = a.UsaSaldoDesde || (num(r.CantidadMarcas) > 1 ? hora(r.UltimaMarca) : '');
     $('hrAjUsaHasta').value = a.UsaSaldoHasta || hora(r.HoraSalidaProgramada) || '';
+    // Pagadas aparte: por defecto desde su hora de salida hasta su ultima marca
+    $('hrAjPagoOn').checked = !!(a.PagoExtraDesde && a.PagoExtraHasta);
+    $('hrAjPagoDesde').value = a.PagoExtraDesde || hora(original.HoraSalidaProgramada) || '';
+    $('hrAjPagoHasta').value = a.PagoExtraHasta || (num(original.CantidadMarcas) > 1 ? hora(original.UltimaMarca) : '');
     $('hrAjMotivo').value = a.Motivo || '';
     $('hrAjQuitar').hidden = !r.Ajuste;
     $('hrAjError').hidden = true;
@@ -1645,6 +1689,8 @@
       usaSaldoHasta: ($('hrAjUsaOn').checked && $('hrAjUsaHasta').value) || null,
       marcaEntrada: ($('hrAjMarcaOn').checked && $('hrAjMarcaEntrada').value) || null,
       marcaSalida: ($('hrAjMarcaOn').checked && $('hrAjMarcaSalida').value) || null,
+      pagoExtraDesde: ($('hrAjPagoOn').checked && $('hrAjPagoDesde').value) || null,
+      pagoExtraHasta: ($('hrAjPagoOn').checked && $('hrAjPagoHasta').value) || null,
       motivo: $('hrAjMotivo').value.trim()
     };
     // Lo que quedo igual a SIGA no es un ajuste
@@ -1667,8 +1713,14 @@
       errorAjuste('En horas a favor, "hasta" debe ser mayor que "desde".');
       return;
     }
+    if (!!body.pagoExtraDesde !== !!body.pagoExtraHasta ||
+      (body.pagoExtraDesde && aMinutos(body.pagoExtraHasta) <= aMinutos(body.pagoExtraDesde))) {
+      errorAjuste('En horas extra pagadas aparte indica "desde" y "hasta" ("hasta" mayor que "desde").');
+      return;
+    }
     if (!body.noContarFalta && !body.noContarTardanza && !body.noContarSalida && !body.noContarExtra &&
-      !body.horaEntrada && !body.horaSalida && !body.usaSaldoDesde && !body.marcaEntrada && !body.marcaSalida) {
+      !body.horaEntrada && !body.horaSalida && !body.usaSaldoDesde && !body.marcaEntrada && !body.marcaSalida &&
+      !body.pagoExtraDesde) {
       errorAjuste(horarioIgual
         ? 'El horario que pusiste es igual al de SIGA: no cambia nada. Si olvidó marcar, usa "Registrar marca olvidada".'
         : 'Elige qué quieres hacer con este día.');
@@ -2143,9 +2195,9 @@
     ['hrAjFalta', 'hrAjTardanza', 'hrAjSalida', 'hrAjExtra', 'hrAjEntrada', 'hrAjSalidaHora', 'hrAjUsaDesde', 'hrAjUsaHasta', 'hrAjMotivo']
       .forEach((id) => $(id).addEventListener('input', () => { $('hrAjError').hidden = true; }));
     ['hrAjFalta', 'hrAjTardanza', 'hrAjSalida', 'hrAjExtra', 'hrAjUsaOn', 'hrAjHorarioOn', 'hrAjMarcaOn', 'hrAjEntrada', 'hrAjSalidaHora',
-      'hrAjUsaDesde', 'hrAjUsaHasta', 'hrAjMarcaEntrada', 'hrAjMarcaSalida']
+      'hrAjUsaDesde', 'hrAjUsaHasta', 'hrAjMarcaEntrada', 'hrAjMarcaSalida', 'hrAjPagoOn', 'hrAjPagoDesde', 'hrAjPagoHasta']
       .forEach((id) => $(id).addEventListener('change', actualizarAjuste));
-    ['hrAjMarcaOn', 'hrAjMarcaEntrada', 'hrAjMarcaSalida', 'hrAjHorarioOn', 'hrAjUsaOn']
+    ['hrAjMarcaOn', 'hrAjMarcaEntrada', 'hrAjMarcaSalida', 'hrAjHorarioOn', 'hrAjUsaOn', 'hrAjPagoOn', 'hrAjPagoDesde', 'hrAjPagoHasta']
       .forEach((id) => $(id).addEventListener('input', () => { $('hrAjError').hidden = true; }));
     $('hrAjChips').addEventListener('click', (e) => {
       const chip = e.target.closest('[data-motivo]');
