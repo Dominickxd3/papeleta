@@ -1110,7 +1110,9 @@
       (avisos.length ? '<p class="hr-impacto__aviso">' + avisos.map(esc).join(' · ') + '</p>' : '') +
       (!resumen && !avisos.length ? '<p class="hr-impacto__aviso">Sin horas a favor ni en contra este día</p>' : '') +
       (!tienePapeleta(r) ? lista : '') + bloqueAjuste(r);
-    return { impacto, papeleta: tienePapeleta(r) ? tarjetaPapeleta(r, lista) : '' };
+    const avisosPanel = avisos.filter((t) => t !== 'Falta justificada');
+    const avisosHtml = avisosPanel.length ? '<p class="hr-impacto__aviso">' + avisosPanel.map(esc).join(' · ') + '</p>' : '';
+    return { impacto, avisos: avisosHtml, lista: !tienePapeleta(r) ? lista : '', papeleta: tienePapeleta(r) ? tarjetaPapeleta(r, lista) : '' };
   }
 
   // Papeleta del dia en un solo bloque: numero, tipo, horario, motivo,
@@ -1418,32 +1420,41 @@
   }
 
   // ---------- ajustes manuales ----------
-  // Ajuste del dia en el historial: que se cambio, quien y boton para editar
+  // Ajuste del dia en el historial: tipo, motivo, impacto y quien lo registro
   function bloqueAjuste(r) {
     const a = r.Ajuste;
     if (!a) return '';
-    const que = [];
-    if (a.HoraEntrada || a.HoraSalida) que.push(`Horario: ${a.HoraEntrada || '—'} – ${a.HoraSalida || '—'}`);
-    if (a.MarcaEntrada || a.MarcaSalida) que.push('Marca: ' + [a.MarcaEntrada ? `entrada ${a.MarcaEntrada}` : '', a.MarcaSalida ? `salida ${a.MarcaSalida}` : ''].filter(Boolean).join(' y '));
-    const noCuenta = [a.NoContarFalta && 'falta', a.NoContarTardanza && 'tardanza', a.NoContarSalida && 'salida antes', a.NoContarExtra && 'tiempo extra'].filter(Boolean);
-    if (noCuenta.length) que.push(`No cuenta: ${noCuenta.join(', ')}`);
-    if (a.UsaSaldoDesde && a.UsaSaldoHasta) que.push(`Horas a favor: ${a.UsaSaldoDesde} – ${a.UsaSaldoHasta}`);
-    if (a.PagoExtraDesde && a.PagoExtraHasta) que.push(`Pagado aparte: ${a.PagoExtraDesde} – ${a.PagoExtraHasta}`);
-    if (a.ExtraAprobado) que.push('Extra aprobado');
-    if (!que.length) que.push('Ajuste manual');
-    const por = a.Usuario ? ` · Por ${a.Usuario}` : '';
+    const tipos = [];
+    if (a.NoContarFalta) tipos.push('Justificación de inasistencia');
+    if (a.NoContarTardanza) tipos.push('Tardanza justificada');
+    if (a.NoContarSalida) tipos.push('Salida anticipada justificada');
+    if (a.NoContarExtra) tipos.push('Tiempo extra no considerado');
+    if (a.MarcaEntrada || a.MarcaSalida) tipos.push('Marca registrada (' + [a.MarcaEntrada ? `entrada ${a.MarcaEntrada}` : '', a.MarcaSalida ? `salida ${a.MarcaSalida}` : ''].filter(Boolean).join(' y ') + ')');
+    if (a.HoraEntrada || a.HoraSalida) tipos.push(`Cambio de horario (${a.HoraEntrada || '—'} – ${a.HoraSalida || '—'})`);
+    if (a.UsaSaldoDesde && a.UsaSaldoHasta) tipos.push(`Compensación con horas a favor (${a.UsaSaldoDesde} – ${a.UsaSaldoHasta})`);
+    if (a.PagoExtraDesde && a.PagoExtraHasta) tipos.push(`Pago de horas extra (${a.PagoExtraDesde} – ${a.PagoExtraHasta})`);
+    if (a.ExtraAprobado) tipos.push('Horas extra aprobadas');
+    if (!tipos.length) tipos.push('Ajuste manual');
+    // Impacto: saldo del dia sin el ajuste vs con el ajuste
+    const antes = metricasDia(filaBase(r));
+    const despues = metricasDia(r);
+    const diff = despues.saldo - antes.saldo;
+    let impacto = ['Sin cambio en el saldo', ''];
+    if (a.NoContarFalta || (diff === 0 && (a.NoContarTardanza || a.NoContarSalida))) impacto = ['Sin penalización horaria', 'is-ok'];
+    else if (diff > 0) impacto = [`Suma ${minutosTexto(diff)} a su saldo`, 'is-ok'];
+    else if (diff < 0) impacto = [`Descuenta ${minutosTexto(-diff)} de su saldo`, 'is-bad'];
     const boton = state.puedeAjustar
-      ? `<button type="button" class="hr-btn hr-btn--sm hr-ajreg__btn" data-ajustar="${esc(r.DNI)}|${esc(r.Fecha)}"><i class="fa-solid fa-pen" aria-hidden="true"></i> Editar ajuste</button>`
+      ? `<button type="button" class="hr-btn hr-btn--sm" data-ajustar="${esc(r.DNI)}|${esc(r.Fecha)}"><i class="fa-solid fa-pen" aria-hidden="true"></i> Editar ajuste</button>`
       : '';
     return `<div class="hr-ajreg">
-        <i class="fa-solid fa-clock-rotate-left hr-ajreg__ic" aria-hidden="true"></i>
-        <div class="hr-ajreg__txt">
-          <b>Ajuste registrado</b>
-          <span>${esc(que.join(' · ') + por)}</span>
-          ${a.Motivo ? `<small>Motivo: ${esc(a.Motivo)}</small>` : ''}
-          ${a.Observacion ? `<small>Observación: ${esc(a.Observacion)}</small>` : ''}
+        <div class="hr-ajreg__head"><span><i class="fa-regular fa-file-lines" aria-hidden="true"></i> Ajuste de asistencia</span>${boton}</div>
+        <div class="hr-ajreg__grid">
+          <div><small>Tipo de ajuste</small><b>${esc(tipos.join(' · '))}</b></div>
+          <div><small>Motivo</small><b>${esc(a.Motivo || '—')}</b></div>
+          <div><small>Impacto en el balance</small><b class="${impacto[1]}">${esc(impacto[0])}</b></div>
+          <div><small>Registrado por</small><b><i class="fa-regular fa-user" aria-hidden="true"></i> ${esc(a.Usuario || '—')}</b></div>
+          ${a.Observacion ? `<div class="hr-ajreg__full"><small>Observación</small><b>${esc(a.Observacion)}</b></div>` : ''}
         </div>
-        ${boton}
       </div>`;
   }
 
@@ -1936,17 +1947,36 @@
             </span>
             ${pie}
           </summary>
-          <div class="hr-dia__detalle">
-            <div><strong>Horario programado</strong><div>${ent || sal ? esc(ent + ' – ' + sal) : 'Sin horario'}</div></div>
-            <div><strong>Marcas del día</strong><div>${celdaMarcas(r)}</div></div>
-            <div class="hr-dia__novedades">
-              <div class="hr-dia__titulo"><strong>Balance de horas del día</strong>${state.puedeAjustar && !r.Ajuste ? `<button type="button" class="hr-btn hr-btn--sm" data-ajustar="${esc(r.DNI)}|${esc(r.Fecha)}"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${r.Ajuste ? 'Editar ajuste' : 'Ajustar día'}</button>` : ''}</div>
-              <div>${dia.impacto}</div>
+          <div class="hr-dia__detalle hr-dd">
+            <div class="hr-dd__grid">
+              <div><small>Horario programado</small><b>${ent || sal ? esc(ent + ' – ' + sal) : 'Sin horario'}</b></div>
+              <div><small>Marcaciones</small><b>${num(r.CantidadMarcas) ? celdaMarcas(r) : 'Sin registros'}</b></div>
+              <div><small>Balance diario</small>${balanceDiaHtml(r)}</div>
             </div>
+            ${dia.avisos || dia.lista ? `<div class="hr-dd__notas">${dia.avisos}${dia.lista}</div>` : ''}
+            ${r.Ajuste ? bloqueAjuste(r) : state.puedeAjustar ? `<div class="hr-dd__acc"><button type="button" class="hr-btn hr-btn--sm" data-ajustar="${esc(r.DNI)}|${esc(r.Fecha)}"><i class="fa-solid fa-pen" aria-hidden="true"></i> Ajustar día</button></div>` : ''}
             ${dia.papeleta ? `<div class="hr-dia__papeleta">${dia.papeleta}</div>` : ''}
           </div>
         </details>`;
     }).join('') : '<p class="hr-empty">No hay días con este filtro.</p>';
+  }
+
+  // Balance del dia: minutos netos y de que se componen
+  function balanceDiaHtml(r) {
+    const m = metricasDia(r);
+    const det = [
+      m.falta && !faltaJustificada(r) && !esVacaciones(r) ? 'Falta' : '',
+      m.tarde ? `Tardanza ${minutosTexto(m.tarde)}` : '',
+      m.salida ? `Salida antes ${minutosTexto(m.salida)}` : '',
+      m.compensa ? `Por compensar ${minutosTexto(m.compensa)}` : '',
+      m.usa ? `Horas a favor usadas ${minutosTexto(m.usa)}` : '',
+      m.extra ? `Extra ${minutosTexto(m.extra)}` : '',
+      extraPorAprobar(r) ? `Por aprobar ${minutosTexto(minutosExtraTolerado(r))}` : '',
+      m.pagado ? `Pagadas aparte ${minutosTexto(m.pagado)}` : ''
+    ].filter(Boolean);
+    const cls = m.saldo > 0 ? 'is-ok' : m.saldo < 0 ? 'is-bad' : '';
+    const lado = m.saldo > 0 ? ' a favor' : m.saldo < 0 ? ' en contra' : '';
+    return `<b class="hr-dd__bal ${cls}">${minutosTexto(Math.abs(m.saldo))}<small>${lado}</small></b><span class="hr-dd__sub">${esc(det.join(' · ') || 'Sin descuentos')}</span>`;
   }
 
   // Pie de la tarjeta del dia: tiempo extra y boton para aprobarlo (3 areas).
