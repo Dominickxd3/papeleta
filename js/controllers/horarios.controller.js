@@ -239,7 +239,7 @@
       const sinBreak = marcas.sinMarcasBreak === true;
       const disponible = Math.max(0, BREAK_HORA_MIN - creditoBreakSalida(r));
       const breakNoUsado = salidaAnticipada && sinBreak && !res.breakNoUsado ? Math.min(disponible, bruto) : 0;
-      if (salidaAnticipada && !sinBreak && marcas.estado !== 'porOrden') res.breakPorRevisar = true;
+      if (salidaAnticipada && !sinBreak && !marcas.antesDelBreak && marcas.estado !== 'porOrden') res.breakPorRevisar = true;
       res.breakNoUsado += breakNoUsado;
       const min = bruto - breakNoUsado;
       if (bruto) res.tramos.push(`${hhmm(t.s)} a ${t.r !== null ? hhmm(t.r) : 'fin de turno'}`);

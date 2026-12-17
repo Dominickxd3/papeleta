@@ -75,6 +75,14 @@
     const sinBreak = (repetidas, nota) => {
       const ultima = minutos(presentes[presentes.length - 1]);
       const temprano = salida !== null && ultima !== null && ultima < salida;
+      // Se fue antes de la hora de break (12:00) en un turno que la incluye:
+      // no "se saltó" el break, solo salió temprano. No le corresponde esa hora.
+      const antesDelBreak = temprano && entrada !== null && entrada < VENTANA_BREAK.desde &&
+        salida > VENTANA_BREAK.desde && ultima < VENTANA_BREAK.desde;
+      if (antesDelBreak) {
+        return { ...resultado, repetidas, sinMarcasBreak: false, antesDelBreak: true, estado: 'sinRegistro',
+          motivo: `Se retiró a las ${presentes[presentes.length - 1]}, antes del horario de break (desde ${hhmm(VENTANA_BREAK.desde)}): no le corresponde la hora de break.${nota}` };
+      }
       return temprano
         ? { ...resultado, repetidas, sinMarcasBreak: true, estado: 'sinBreak',
           motivo: `No tomó break: trabajó de corrido y se retiró a las ${presentes[presentes.length - 1]}, antes de su salida (${fila.HoraSalidaProgramada}).${nota}` }
