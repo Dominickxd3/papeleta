@@ -1004,11 +1004,14 @@
     const proyectado = saldo + pend;
     const corte = fechaPartes(CORTE_SALDO).corta;
 
-    let detDebe = anterior ? 'Deuda acumulada' : 'Deuda del periodo';
-    if (saldo > 0) detDebe = `Sin deuda · a favor ${minutosTexto(saldo)}`;
+    const favor = Math.max(0, saldo);
+    const lado = (m) => (m > 0 ? ' a favor' : m < 0 ? ' en contra' : '');
     const desglose = anterior && anterior.estado === 'ok' && (previo || s.balance)
-      ? `Anterior ${minutosTexto(Math.abs(previo))}${previo > 0 ? ' a favor' : ''} · este periodo ${minutosTexto(Math.abs(s.balance))}${s.balance > 0 ? ' a favor' : ''}`
+      ? `Anterior ${minutosTexto(Math.abs(previo))}${lado(previo)} · este periodo ${minutosTexto(Math.abs(s.balance))}${lado(s.balance)}`
       : anterior && anterior.estado === 'error' ? 'Solo este periodo: no se pudo sumar el saldo anterior' : '';
+    const detFavor = favor ? (anterior ? 'Saldo acumulado a favor' : 'Saldo a favor del periodo') : 'Sin horas a favor';
+    const detDebe = debe ? (anterior ? 'Deuda acumulada' : 'Deuda del periodo') : 'Sin deuda';
+    const mini = (t, title = '') => `<span class="hr-res-card__det hr-res-card__mini"${title ? ` title="${esc(title)}"` : ''}>${esc(t)}</span>`;
 
     const tarjeta = (cls, icono, titulo, valor, det, extra = '') => `
       <div class="hr-res-card ${cls}">
@@ -1018,13 +1021,16 @@
         <span class="hr-res-card__det">${det}</span>${extra}
       </div>`;
     const cards = [
-      tarjeta('is-ok', 'fa-solid fa-arrow-trend-up', 'Horas a favor', minutosTexto(s.minExtra),
-        s.diasExtra ? `Horas aprobadas · ${plural(s.diasExtra, 'día', 'días')}` : 'Horas aprobadas',
-        s.pagado ? `<span class="hr-res-card__det hr-txt-pago">Pagadas aparte: ${minutosTexto(s.pagado)}</span>` : ''),
+      tarjeta('is-ok', 'fa-solid fa-arrow-trend-up', 'Horas a favor',
+        cargando ? '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>' : minutosTexto(favor),
+        cargando ? `Calculando desde el ${corte}…` : detFavor,
+        (favor && desglose ? mini(desglose, detContra.join(' · ')) : '') +
+        (s.minExtra ? mini(`Extra aprobado del periodo ${minutosTexto(s.minExtra)}${s.diasExtra ? ` · ${plural(s.diasExtra, 'día', 'días')}` : ''}`) : '') +
+        (s.pagado ? `<span class="hr-res-card__det hr-txt-pago">Pagadas aparte: ${minutosTexto(s.pagado)}</span>` : '')),
       tarjeta('is-bad', 'fa-solid fa-arrow-trend-down', 'Horas que debe',
         cargando ? '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>' : minutosTexto(debe),
         cargando ? `Calculando desde el ${corte}…` : detDebe,
-        desglose ? `<span class="hr-res-card__det hr-res-card__mini" title="${esc(detContra.join(' · '))}">${esc(desglose)}</span>` : ''),
+        debe && desglose ? mini(desglose, detContra.join(' · ')) : ''),
       pend
         ? `<button type="button" class="hr-res-card is-warn hr-res-card--btn" data-ver-pendientes title="Ver los días por aprobar">
             <span class="hr-res-card__ic" aria-hidden="true"><i class="fa-regular fa-clock"></i></span>
