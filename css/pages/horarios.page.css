@@ -1097,3 +1097,12 @@ body.dark .hr-fchip.is-on b { color: #0b1220; }
   .hr-filtro-chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
   .hr-fchip { flex: 0 0 auto; }
 }
+
+/* Lista de dias: todas las filas del mismo ancho y columnas alineadas */
+.hr-drawer__lista { align-items: stretch; }
+.hr-drawer__lista .hr-dia { width: 100%; box-sizing: border-box; }
+.hr-drawer__lista .hr-dia__resumen { grid-template-columns: 130px minmax(0, 1fr) 200px; }
+.hr-drawer__lista .hr-dia__marcas { grid-template-columns: 90px minmax(0, 1fr) 110px; }
+@media (max-width: 760px) {
+  .hr-drawer__lista .hr-dia__marcas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
