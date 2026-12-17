@@ -1241,3 +1241,8 @@ body.dark #hrAjModal .hr-aj-op.is-on .hr-aj-op__ic { color: #0b1220; }
 }
 .hr-ajreg__head .hr-btn { flex: none; white-space: nowrap; }
 .hr-ajreg__head > span { min-width: 0; }
+
+/* Resumen en forma de cuenta: enlace "Por aprobar" */
+.hr-cuenta__pend { margin-top: 4px; padding: 0; border: 0; background: none; color: var(--hr-warn); font: inherit; font-size: .8rem; font-weight: 600; text-align: left; cursor: pointer; }
+.hr-cuenta__pend:hover u { text-decoration-thickness: 2px; }
+.hr-cuenta__pend:focus-visible { outline: 2px solid var(--hr-warn); outline-offset: 2px; border-radius: 4px; }

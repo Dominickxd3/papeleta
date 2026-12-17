@@ -1015,59 +1015,81 @@
 
   // Resumen del historial: a favor, debe, por aprobar y saldo si se aprueban las pendientes.
   function consolidadoHtml(s, anterior = null) {
+    const enContra = s.debeTarde + s.debeSalidas + s.debeCompensa + s.usaSaldo;
     const total = s.conMarca + s.sinMarca;
+
     const detContra = [];
+    if (s.usaSaldo) detContra.push(`Horas a favor usadas ${minutosTexto(s.usaSaldo)} (${plural(s.diasUsaSaldo || 0, 'día', 'días')})`);
     if (s.debeTarde) detContra.push(`Tardanzas ${minutosTexto(s.debeTarde)} (${plural(s.diasDebeTarde || 0, 'día', 'días')})`);
     if (s.debeSalidas) detContra.push(`Salidas antes ${minutosTexto(s.debeSalidas)} (${plural(s.diasDebeSalida || 0, 'día', 'días')})`);
-    if (s.debeCompensa) detContra.push(`Compensación ${minutosTexto(s.debeCompensa)} (${plural(s.diasCompensa || 0, 'día', 'días')})`);
-    if (s.usaSaldo) detContra.push(`Horas a favor usadas ${minutosTexto(s.usaSaldo)}`);
+    if (s.debeCompensa) detContra.push(`Papeletas de compensación ${minutosTexto(s.debeCompensa)} (${plural(s.diasCompensa || 0, 'día', 'días')})`);
 
-    const cargando = anterior && anterior.estado !== 'ok' && anterior.estado !== 'error';
+    // Con saldo anterior (desde el corte), el total es el acumulado.
     const previo = anterior && anterior.estado === 'ok' ? anterior.balance : 0;
-    const saldo = s.balance + previo;               // + a favor, - debe
-    const debe = Math.max(0, -saldo);
-    const pend = s.extraPend || 0;
-    const proyectado = saldo + pend;
+    const balance = s.balance + previo;
     const corte = fechaPartes(CORTE_SALDO).corta;
+    const alDia = fechaPartes($('hrHasta').value).corta;
+    let saldoTitulo; let saldoValor; let saldoTexto; let tono;
+    if (balance > 0) {
+      tono = 'ok'; saldoTitulo = 'Se le debe'; saldoValor = minutosTexto(balance);
+      saldoTexto = 'Trabajó más de lo que debe. La empresa le debe este tiempo.';
+    } else if (balance < 0) {
+      tono = 'bad'; saldoTitulo = 'Le falta'; saldoValor = minutosTexto(-balance);
+      saldoTexto = 'Sus tardanzas o salidas superan su tiempo extra. Debe este tiempo.';
+    } else {
+      tono = 'neutral'; saldoTitulo = 'Saldo'; saldoValor = '0 min';
+      saldoTexto = 'Lo que debía quedó cubierto con su tiempo extra.';
+    }
+    let cajaAnterior = '';
+    if (anterior) {
+      if (anterior.estado === 'ok') {
+        saldoTitulo += ' en total';
+        saldoTexto = `Del ${corte} al ${alDia}`;
+        const meses = `Total del ${corte} al ${fechaPartes(anterior.hasta).corta}`;
+        cajaAnterior = `
+        <span class="hr-cuenta__op" aria-hidden="true">+</span>
+        <div class="hr-cuenta__box">
+          <span class="hr-cuenta__label">Saldo anterior${previo < 0 ? ' · debe' : previo > 0 ? ' · se le debe' : ''}</span>
+          <strong class="hr-cuenta__num ${previo < 0 ? 'is-bad' : previo > 0 ? 'is-ok' : ''}">${minutosTexto(Math.abs(previo))}</strong>
+          <span class="hr-cuenta__det">${esc(meses)}</span>
+        </div>`;
+      } else {
+        const msg = anterior.estado === 'error'
+          ? `<span class="hr-txt-warn">No disponible: ${esc(anterior.mensaje)}</span>`
+          : `<i class="fa-solid fa-spinner fa-spin"></i> Calculando desde el ${corte}…`;
+        saldoTexto = anterior.estado === 'error' ? 'Solo de este periodo: no se pudo sumar el saldo anterior.' : 'Solo de este periodo. Falta sumar el saldo anterior…';
+        cajaAnterior = `
+        <span class="hr-cuenta__op" aria-hidden="true">+</span>
+        <div class="hr-cuenta__box">
+          <span class="hr-cuenta__label">Saldo anterior</span>
+          <span class="hr-cuenta__det">${msg}</span>
+        </div>`;
+      }
+    }
 
-    const favor = Math.max(0, saldo);
-    const lado = (m) => (m > 0 ? ' a favor' : m < 0 ? ' en contra' : '');
-    const desglose = anterior && anterior.estado === 'ok' && (previo || s.balance)
-      ? `Anterior ${minutosTexto(Math.abs(previo))}${lado(previo)} · este periodo ${minutosTexto(Math.abs(s.balance))}${lado(s.balance)}`
-      : anterior && anterior.estado === 'error' ? 'Solo este periodo: no se pudo sumar el saldo anterior' : '';
-    const hastaTxt = fechaPartes($('hrHasta').value).corta;
-    const detFavor = favor ? `Total al ${hastaTxt}` : 'Sin horas a favor';
-    const detDebe = debe ? `Total al ${hastaTxt}` : 'Sin deuda';
-    const mini = (t, title = '') => `<span class="hr-res-card__det hr-res-card__mini"${title ? ` title="${esc(title)}"` : ''}>${esc(t)}</span>`;
-
-    const tarjeta = (cls, icono, titulo, valor, det, extra = '') => `
-      <div class="hr-res-card ${cls}">
-        <span class="hr-res-card__ic" aria-hidden="true"><i class="${icono}"></i></span>
-        <span class="hr-res-card__tit">${titulo}</span>
-        <strong class="hr-res-card__num">${valor}</strong>
-        <span class="hr-res-card__det">${det}</span>${extra}
+    return `
+      <div class="hr-cuenta${anterior ? ' hr-cuenta--4' : ''}">
+        <div class="hr-cuenta__box">
+          <span class="hr-cuenta__label">Tiempo a favor</span>
+          <strong class="hr-cuenta__num is-ok">${minutosTexto(s.minExtra)}</strong>
+          <span class="hr-cuenta__det">${s.diasExtra ? `Se quedó después de hora ${plural(s.diasExtra, 'día', 'días')}` : 'No tuvo tiempo extra'}</span>
+          ${s.pagado ? `<span class="hr-cuenta__det hr-txt-pago">Pagadas aparte: ${minutosTexto(s.pagado)} (${plural(s.diasPagado, 'día', 'días')})</span>` : ''}
+          ${s.extraPend ? `<button type="button" class="hr-cuenta__pend" data-ver-pendientes title="Ver los días por aprobar">Por aprobar: ${minutosTexto(s.extraPend)} (${plural(s.diasExtraPend, 'día', 'días')}) · <u>Revisar</u></button>` : ''}
+        </div>
+        <span class="hr-cuenta__op" aria-hidden="true">−</span>
+        <div class="hr-cuenta__box">
+          <span class="hr-cuenta__label">Tiempo en contra</span>
+          <strong class="hr-cuenta__num ${enContra ? 'is-bad' : ''}">${minutosTexto(enContra)}</strong>
+          <span class="hr-cuenta__det">${detContra.length ? detContra.join(' · ') : 'Sin tardanzas ni salidas antes'}</span>
+        </div>
+        ${cajaAnterior}
+        <span class="hr-cuenta__op" aria-hidden="true">=</span>
+        <div class="hr-cuenta__box hr-cuenta__box--saldo is-${tono}">
+          <span class="hr-cuenta__label">${saldoTitulo}</span>
+          <strong class="hr-cuenta__num">${saldoValor}</strong>
+          <span class="hr-cuenta__det">${saldoTexto}</span>
+        </div>
       </div>`;
-    const cards = [
-      tarjeta('is-ok', 'fa-solid fa-arrow-trend-up', 'Horas a favor',
-        cargando ? '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>' : minutosTexto(favor),
-        cargando ? `Calculando desde el ${corte}…` : detFavor,
-        (anterior && anterior.estado === 'error' ? mini('Solo este periodo: no se pudo sumar el saldo anterior') : '') +
-        (s.pagado ? `<span class="hr-res-card__det hr-txt-pago">Pagadas aparte: ${minutosTexto(s.pagado)}</span>` : '')),
-      tarjeta('is-bad', 'fa-solid fa-arrow-trend-down', 'Horas que debe',
-        cargando ? '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>' : minutosTexto(debe),
-        cargando ? `Calculando desde el ${corte}…` : detDebe,
-        ''),
-      pend
-        ? `<button type="button" class="hr-res-card is-warn hr-res-card--btn" data-ver-pendientes title="Ver los días por aprobar">
-            <span class="hr-res-card__ic" aria-hidden="true"><i class="fa-regular fa-clock"></i></span>
-            <span class="hr-res-card__tit">Horas por aprobar</span>
-            <strong class="hr-res-card__num">${minutosTexto(pend)}</strong>
-            <span class="hr-res-card__det">${plural(s.diasExtraPend, 'día pendiente', 'días pendientes')} · <u>Revisar</u></span>
-          </button>`
-        : tarjeta('is-warn', 'fa-regular fa-clock', 'Horas por aprobar', '0 min', 'Nada pendiente')
-    ].join('');
-
-    return `<div class="hr-res-cards">${cards}</div>`;
   }
 
   // ---------- historial de un trabajador (panel lateral) ----------
@@ -1897,7 +1919,7 @@
     const FILTROS = [['', 'Todos'], ['aprobar', 'Por aprobar'], ['revisar', 'Por revisar'], ['sinmarca', 'Faltas'],
       ['tarde', 'Tardanzas'], ['salida', 'Salidas antes'], ['extra', 'Tiempo extra'], ['papeleta', 'Papeletas']];
     $('hrDrawerFiltros').innerHTML = FILTROS
-      .filter(([v]) => v === '' || v === f || cuenta[v])
+      .filter(([v]) => v === '' || v === 'aprobar' || v === f || cuenta[v])
       .map(([v, t]) => `<option value="${v}"${v === f ? ' selected' : ''}>${t} (${cuenta[v] ?? 0})</option>`)
       .join('');
 
