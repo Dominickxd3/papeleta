@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="../css/base/reset.css">
   <link rel="stylesheet" href="../css/layout/sidebar.css">
   <link rel="stylesheet" href="../css/layout/topbar.css">
-  <link rel="stylesheet" href="../css/pages/horarios.page.css?v=20261217-diseno">
+  <link rel="stylesheet" href="../css/pages/horarios.page.css?v=20261217-filtros">
 </head>
 <body>
   <script>
@@ -225,27 +225,30 @@
 
         <div class="hr-saldos__head">
           <h2>Detalle de saldos</h2>
+          <span class="hr-saldos__acciones">
+          <button type="button" class="hr-linkbtn" id="hrSaldosOrden" data-orden="mayor"><i class="fa-solid fa-arrow-down-wide-short"></i> <span>Mayor saldo</span></button>
           <button type="button" class="hr-linkbtn" id="hrSaldosPermisos" hidden><i class="fa-solid fa-sliders"></i> Permisos de ajuste</button>
+          </span>
         </div>
 
         <div class="hr-saldos__filtros">
-          <div class="hr-saldos__fila">
-            <label class="hr-field"><span>Fecha de corte</span><input type="date" id="hrSaldosCorte"></label>
-            <label class="hr-field" id="hrSaldosAreaCampo"><span>Área de trabajo</span>
-              <select id="hrSaldosArea"><option value="">Todas las áreas</option></select>
+          <div class="hr-saldos__linea">
+            <label class="hr-field" title="El saldo se acumula desde esta fecha"><span>Desde</span><input type="date" id="hrSaldosDesde" disabled></label>
+            <label class="hr-field"><span>Hasta</span><input type="date" id="hrSaldosCorte"></label>
+            <label class="hr-search hr-saldos__buscar">
+              <i class="fa-solid fa-magnifying-glass"></i>
+              <input type="search" id="hrSaldosBuscar" placeholder="Buscar por nombre o DNI">
             </label>
-          </div>
-          <label class="hr-search hr-search--full">
-            <i class="fa-solid fa-magnifying-glass"></i>
-            <input type="search" id="hrSaldosBuscar" placeholder="Buscar trabajador por nombre o DNI">
-          </label>
-          <div class="hr-saldos__fila hr-saldos__fila--seg">
-            <div class="hr-seg" id="hrSaldosSeg" role="group" aria-label="Mostrar">
-              <button type="button" class="hr-seg__btn active" data-f="">Todos</button>
-              <button type="button" class="hr-seg__btn is-ok" data-f="favor">A favor</button>
-              <button type="button" class="hr-seg__btn is-bad" data-f="debe">Pendientes</button>
-            </div>
-            <button type="button" class="hr-linkbtn" id="hrSaldosOrden" data-orden="mayor"><i class="fa-solid fa-arrow-down-wide-short"></i> <span>Mayor saldo</span></button>
+            <label class="hr-field hr-saldos__area" id="hrSaldosAreaCampo">
+              <select id="hrSaldosArea" aria-label="Área de trabajo"><option value="">Todas las áreas</option></select>
+            </label>
+            <label class="hr-field hr-saldos__estado">
+              <select id="hrSaldosEstado" aria-label="Mostrar">
+                <option value="">Todos</option>
+                <option value="favor">A favor</option>
+                <option value="debe">Pendientes</option>
+              </select>
+            </label>
           </div>
         </div>
 
@@ -417,7 +420,7 @@
   <script src="../js/api/api-client.js"></script>
   <script src="../js/api/auth.api.js"></script>
   <script src="../js/utils/horarios-marcaciones.js?v=20261204-falta2"></script>
-  <script src="../js/controllers/horarios.controller.js?v=20261217-diseno"></script>
+  <script src="../js/controllers/horarios.controller.js?v=20261217-filtros"></script>
   <script src="../js/sidebar.js"></script>
 </body>
 </html>

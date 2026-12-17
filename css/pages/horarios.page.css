@@ -728,3 +728,25 @@ body.dark .hr-modal {
 
 /* Ajustar dia: minutos de horas a favor */
 .hr-aj-usa { align-self: flex-end; margin: 0 0 10px; color: var(--hr-muted); font-size: .84rem; font-weight: 600; }
+
+/* Saldos: una sola linea de filtros (Desde, Hasta, buscador, area, estado) */
+.hr-saldos__linea { display: grid; grid-template-columns: 150px 150px minmax(200px, 1fr) minmax(180px, 260px) 180px; gap: 12px; align-items: end; }
+.hr-saldos__linea .hr-field { display: flex; flex-direction: column; gap: 6px; }
+.hr-saldos__linea .hr-field > span { font-size: .8rem; font-weight: 700; color: var(--hr-text-2); }
+.hr-saldos__linea .hr-field[hidden] { display: none; }
+.hr-saldos__linea .hr-field input,
+.hr-saldos__linea .hr-field select,
+.hr-saldos__buscar input {
+  width: 100%; height: 40px; padding: 0 12px;
+  border: 1px solid var(--hr-line); border-radius: 8px;
+  background: var(--hr-card); color: var(--hr-text); font: inherit; font-size: .88rem; outline: none;
+}
+.hr-saldos__linea .hr-field input:disabled { opacity: .75; cursor: not-allowed; }
+.hr-saldos__buscar { position: relative; max-width: none; width: 100%; }
+.hr-saldos__buscar input { padding-left: 34px; }
+.hr-saldos__linea input:focus, .hr-saldos__linea select:focus { border-color: var(--hr-faint); box-shadow: 0 0 0 3px rgba(148, 163, 184, .18); }
+.hr-saldos__acciones { display: inline-flex; align-items: center; gap: 14px; }
+.hr-saldos__periodo { display: inline-flex; align-items: center; gap: 8px; }
+.hr-saldos__periodo i { color: var(--hr-muted); }
+@media (max-width: 1100px) { .hr-saldos__linea { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hr-saldos__buscar { grid-column: 1 / -1; } }
+@media (max-width: 600px) { .hr-saldos__linea { grid-template-columns: 1fr; } }

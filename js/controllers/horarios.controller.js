@@ -784,15 +784,16 @@
       ((i > 0 && CONECTORES.has(p.toLowerCase())) ? p.toLowerCase() : p.charAt(0).toUpperCase() + p.slice(1).toLowerCase())).join(' ');
   }
 
-  function tarjetaSaldo(tipo, titulo, icono, minutos, personas, texto, parte) {
+  // Tarjeta: cantidad de trabajadores; el total de horas queda como ayuda al pasar el mouse.
+  function tarjetaSaldo(tipo, titulo, icono, minutos, personas, texto) {
     const activo = state.saldosFiltro === tipo ? ' active' : '';
     return `
-      <button type="button" class="hr-scard hr-scard--${tipo}${activo}" data-saldo="${tipo}" aria-pressed="${activo ? 'true' : 'false'}">
+      <button type="button" class="hr-scard hr-scard--${tipo}${activo}" data-saldo="${tipo}" aria-pressed="${activo ? 'true' : 'false'}"
+        title="Total: ${hm(minutos).replace(/ m$/, ' min')}">
         <span class="hr-scard__top"><span>${titulo}</span><i class="${icono}" aria-hidden="true"></i></span>
-        <strong class="hr-scard__num">${hm(minutos).replace(/ m$/, ' min')}</strong>
-        <span class="hr-scard__personas">${plural(personas, 'trabajador', 'trabajadores')}</span>
+        <strong class="hr-scard__num">${numero(personas)}</strong>
+        <span class="hr-scard__personas">Trabajadores</span>
         <span class="hr-scard__txt">${texto}</span>
-        <span class="hr-scard__bar"><i style="width:${Math.round(parte * 100)}%"></i></span>
       </button>`;
   }
 
@@ -801,8 +802,9 @@
     const hasta = $('hrHasta').value;
     $('hrSaldosCorte').value = hasta;
     $('hrSaldosPermisos').hidden = $('btnHrPermisos').hidden;
-    $('hrSaldosPeriodo').textContent = hasta && hasta >= CORTE_SALDO
-      ? `Saldo acumulado · ${fechaPartes(CORTE_SALDO).corta} – ${fechaPartes(hasta).corta}`
+    $('hrSaldosDesde').value = CORTE_SALDO;
+    $('hrSaldosPeriodo').innerHTML = hasta && hasta >= CORTE_SALDO
+      ? `<i class="fa-regular fa-calendar" aria-hidden="true"></i> Saldo acumulado · ${fechaPartes(CORTE_SALDO).corta} – ${fechaPartes(hasta).corta}`
       : '';
     const vacio = (html) => {
       $('hrPager').hidden = true;
@@ -838,19 +840,17 @@
     const suma = (l) => l.reduce((t, s) => t + Math.abs(s.balance), 0);
     const totFavor = suma(favor);
     const totDeben = suma(deben);
-    const total = Math.max(1, totFavor + totDeben);
     $('hrSaldosTot').innerHTML =
-      tarjetaSaldo('favor', 'Personal con saldo a favor', 'fa-regular fa-clock', totFavor, favor.length,
-        'Disponibilidad de horas para compensación, previa autorización.', totFavor / total) +
-      tarjetaSaldo('debe', 'Personal con saldo pendiente', 'fa-solid fa-clock-rotate-left', totDeben, deben.length,
-        'Requieren recuperación o regularización de horas.', totDeben / total);
-
-    // Botones Todos / A favor / Pendientes con su conteo
-    document.querySelectorAll('#hrSaldosSeg .hr-seg__btn').forEach((b) => {
-      const f = b.dataset.f;
-      b.classList.toggle('active', f === state.saldosFiltro);
-      b.textContent = f === 'favor' ? `A favor (${favor.length})` : f === 'debe' ? `Pendientes (${deben.length})` : 'Todos';
-    });
+      tarjetaSaldo('favor', 'Personal con saldo a favor', 'fa-solid fa-user-group', totFavor, favor.length,
+        'Disponibilidad de horas para compensación, previa autorización.') +
+      tarjetaSaldo('debe', 'Personal con saldo pendiente', 'fa-solid fa-user-group', totDeben, deben.length,
+        'Requieren recuperación o regularización de horas.');
+    // Menu Todos / A favor / Pendientes con su conteo
+    const estado = $('hrSaldosEstado');
+    estado.options[0].textContent = `Todos (${lista.length})`;
+    estado.options[1].textContent = `A favor (${favor.length})`;
+    estado.options[2].textContent = `Pendientes (${deben.length})`;
+    estado.value = state.saldosFiltro;
     $('hrSaldosOrden').querySelector('span').textContent = state.saldosOrden === 'nombre' ? 'Por nombre' : 'Mayor saldo';
 
     let ver = state.saldosFiltro === 'debe' ? deben : state.saldosFiltro === 'favor' ? favor : lista;
@@ -1893,12 +1893,7 @@
       state.saldosFiltro = state.saldosFiltro === box.dataset.saldo ? '' : box.dataset.saldo;
       reRender();
     });
-    $('hrSaldosSeg').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-f]');
-      if (!b) return;
-      state.saldosFiltro = b.dataset.f;
-      reRender();
-    });
+    $('hrSaldosEstado').addEventListener('change', (e) => { state.saldosFiltro = e.target.value; reRender(); });
     $('hrSaldosOrden').addEventListener('click', () => {
       state.saldosOrden = state.saldosOrden === 'mayor' ? 'nombre' : 'mayor';
       reRender();
