@@ -691,20 +691,46 @@
     return 'sin saldo';
   }
 
+  // Memoria de tramos ya consultados (todo el personal visible), compartida por
+  // el saldo anterior de cada trabajador y la pestaña Saldos. Asi cada mes se
+  // pide una sola vez al servidor y no una vez por trabajador.
+  const tramosCache = new Map();
+
+  function filasDelTramo(desde, hasta) {
+    const clave = `${desde}|${hasta}`;
+    if (!tramosCache.has(clave)) {
+      const qs = new URLSearchParams({ desde, hasta });
+      const p = fetch(`${API_CONFIG.baseURL}/horarios?${qs}`, { headers: getAuthHeaders(), cache: 'no-store' })
+        .then(handleResponse)
+        .then((data) => (Array.isArray(data?.data) ? data.data : []));
+      p.catch(() => tramosCache.delete(clave)); // si falla, se reintenta la proxima vez
+      tramosCache.set(clave, p);
+    }
+    return tramosCache.get(clave);
+  }
+
+  function limpiarTramos() { tramosCache.clear(); }
+
+  // Precarga en segundo plano los meses anteriores al periodo en pantalla,
+  // para que el saldo anterior aparezca al instante al abrir a alguien.
+  function precargarSaldoAnterior() {
+    const desde = $('hrDesde').value;
+    if (!desde || desde <= CORTE_SALDO) return;
+    mesesDelRango(CORTE_SALDO, diaAnterior(desde)).forEach(([a, b]) => { filasDelTramo(a, b).catch(() => {}); });
+  }
+
   async function cargarSaldoAnterior(dni, desde) {
     const clave = `${dni}|${desde}`;
     if (state.saldos.has(clave)) return;
     const hasta = diaAnterior(desde);
     state.saldos.set(clave, { estado: 'cargando' });
     try {
-      const meses = [];
-      for (const [a, b] of mesesDelRango(CORTE_SALDO, hasta)) {
-        const qs = new URLSearchParams({ desde: a, hasta: b, dni });
-        const resp = await fetch(`${API_CONFIG.baseURL}/horarios?${qs}`, { headers: getAuthHeaders(), cache: 'no-store' });
-        const data = await handleResponse(resp);
-        const filas = (Array.isArray(data?.data) ? data.data : []).filter((r) => r.DNI === dni);
-        meses.push({ desde: a, hasta: b, balance: filas.length ? resumir(filas)[0].balance : 0 });
-      }
+      const tramos = mesesDelRango(CORTE_SALDO, hasta);
+      const todos = await Promise.all(tramos.map(([a, b]) => filasDelTramo(a, b)));
+      const meses = tramos.map(([a, b], i) => {
+        const filas = todos[i].filter((r) => r.DNI === dni);
+        return { desde: a, hasta: b, balance: filas.length ? resumir(filas)[0].balance : 0 };
+      });
       state.saldos.set(clave, { estado: 'ok', meses, balance: meses.reduce((t, m) => t + m.balance, 0), hasta });
     } catch (error) {
       state.saldos.set(clave, { estado: 'error', mensaje: error?.message || 'No se pudo calcular' });
@@ -732,13 +758,8 @@
     state.saldosTodos = { hasta, estado: 'cargando', filas: [] };
     if (state.vista === 'saldos') render();
     try {
-      let filas = [];
-      for (const [a, b] of mesesDelRango(CORTE_SALDO, hasta)) {
-        const qs = new URLSearchParams({ desde: a, hasta: b });
-        const resp = await fetch(`${API_CONFIG.baseURL}/horarios?${qs}`, { headers: getAuthHeaders(), cache: 'no-store' });
-        const data = await handleResponse(resp);
-        filas = filas.concat(Array.isArray(data?.data) ? data.data : []);
-      }
+      const partes = await Promise.all(mesesDelRango(CORTE_SALDO, hasta).map(([a, b]) => filasDelTramo(a, b)));
+      const filas = [].concat(...partes);
       if (state.saldosTodos?.hasta !== hasta) return; // cambio la fecha mientras cargaba
       state.saldosTodos = { hasta, estado: 'ok', filas };
     } catch (error) {
@@ -1494,6 +1515,7 @@
       cerrarAjuste();
       state.saldos.clear();
       state.saldosTodos = null;
+      limpiarTramos();
       await cargar(true);
     } catch (error) {
       errorAjuste(error?.message || 'No se pudo guardar el ajuste.');
@@ -1515,6 +1537,7 @@
       cerrarAjuste();
       state.saldos.clear();
       state.saldosTodos = null;
+      limpiarTramos();
       await cargar(true);
     } catch (error) {
       errorAjuste(error?.message || 'No se pudo quitar el ajuste.');
@@ -1706,10 +1729,13 @@
       state.puedeAjustar = data?.puedeAjustar === true;
       $('btnHrPermisos').hidden = data?.esAdmin !== true;
       state.ultimaCarga = Date.now();
+      // Lo que ya esta en pantalla sirve tambien para la pestaña Saldos
+      tramosCache.set(`${desde}|${hasta}`, Promise.resolve(state.rows));
       llenarAreas();
       render();
       renderPanel();
       pintarEstadoVivo(false);
+      if (!silencioso) precargarSaldoAnterior();
     } catch (error) {
       if (silencioso) {
         pintarEstadoVivo(true);
@@ -1760,7 +1786,7 @@
     let buscarTimer = null;
     const reRender = () => { state.pagina = 1; render(); };
 
-    $('btnHrActualizar').addEventListener('click', () => cargar(false));
+    $('btnHrActualizar').addEventListener('click', () => { limpiarTramos(); cargar(false); });
     $('hrDesde').addEventListener('change', () => cargar(false));
     $('hrHasta').addEventListener('change', () => cargar(false));
     $('hrBuscar').addEventListener('input', () => { clearTimeout(buscarTimer); buscarTimer = setTimeout(reRender, 150); });
