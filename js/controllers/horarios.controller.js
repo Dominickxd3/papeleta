@@ -803,9 +803,6 @@
     $('hrSaldosCorte').value = hasta;
     $('hrSaldosPermisos').hidden = $('btnHrPermisos').hidden;
     $('hrSaldosDesde').value = CORTE_SALDO;
-    $('hrSaldosPeriodo').innerHTML = hasta && hasta >= CORTE_SALDO
-      ? `<i class="fa-regular fa-calendar" aria-hidden="true"></i> Saldo acumulado · ${fechaPartes(CORTE_SALDO).corta} – ${fechaPartes(hasta).corta}`
-      : '';
     const vacio = (html) => {
       $('hrPager').hidden = true;
       tbody.innerHTML = `<tr><td colspan="5" class="hr-empty">${html}</td></tr>`;
