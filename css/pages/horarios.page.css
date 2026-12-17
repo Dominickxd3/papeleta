@@ -636,3 +636,34 @@ body.dark .hr-modal {
 /* Recuadros con saldo anterior: a favor - en contra + anterior = acumulado */
 .hr-cuenta--4 { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1.15fr); }
 @media (max-width: 760px) { .hr-cuenta--4 { grid-template-columns: 1fr; } }
+
+/* ---------- Pestaña Saldos ---------- */
+.hr-saldos__bar {
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px;
+  padding: 14px 16px 6px;
+}
+.hr-saldos__tot { display: flex; flex-wrap: wrap; gap: 10px; }
+.hr-saldos__box {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  min-width: 190px; padding: 10px 14px;
+  border: 1px solid var(--hr-line); border-radius: 10px;
+  background: var(--hr-card); color: var(--hr-text);
+  text-align: left; cursor: pointer;
+}
+.hr-saldos__box:hover { border-color: var(--hr-faint); }
+.hr-saldos__box span { font-size: .8rem; font-weight: 600; color: var(--hr-muted); }
+.hr-saldos__box strong { font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.hr-saldos__box small { font-size: .8rem; color: var(--hr-muted); }
+.hr-saldos__box.is-bad strong { color: var(--hr-bad); }
+.hr-saldos__box.is-ok strong { color: var(--hr-ok); }
+.hr-saldos__box.active { border-color: var(--hr-accent); box-shadow: 0 0 0 2px rgba(30, 58, 138, .12); }
+.hr-saldos__ctrl { display: flex; flex-wrap: wrap; gap: 10px; }
+.hr-saldos__ctrl select {
+  height: 38px; padding: 0 12px; min-width: 170px;
+  border: 1px solid var(--hr-line); border-radius: 8px;
+  background: var(--hr-card); color: var(--hr-text); font: inherit; font-size: .86rem;
+}
+.hr-saldos__periodo { margin: 0; padding: 0 16px 10px; color: var(--hr-muted); font-size: .84rem; }
+
+/* Ajustar dia: minutos de horas a favor */
+.hr-aj-usa { align-self: flex-end; margin: 0 0 10px; color: var(--hr-muted); font-size: .84rem; font-weight: 600; }

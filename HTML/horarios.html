@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="../css/base/reset.css">
   <link rel="stylesheet" href="../css/layout/sidebar.css">
   <link rel="stylesheet" href="../css/layout/topbar.css">
-  <link rel="stylesheet" href="../css/pages/horarios.page.css?v=20261204-saldo3">
+  <link rel="stylesheet" href="../css/pages/horarios.page.css?v=20261217-saldos">
 </head>
 <body>
   <script>
@@ -180,6 +180,7 @@
         <div class="hr-tabs" role="tablist">
           <button type="button" class="hr-tab active" data-vista="detalle" role="tab" aria-selected="true"><i class="fa-solid fa-list"></i> Listado</button>
           <button type="button" class="hr-tab" data-vista="resumen" role="tab" aria-selected="false"><i class="fa-solid fa-chart-simple"></i> Resumen</button>
+          <button type="button" class="hr-tab" data-vista="saldos" role="tab" aria-selected="false"><i class="fa-solid fa-scale-balanced"></i> Saldos</button>
         </div>
       </div>
 
@@ -210,6 +211,40 @@
               <th data-orden="salidas" class="sortable">Salidas antes de hora</th>
               <th data-orden="balance" class="sortable">Saldo de horas</th>
               <th data-orden="papeletas" class="sortable">Papeletas</th>
+              <th class="hr-col-action" aria-label="Ver detalle"></th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div class="hr-card hr-saldos" id="hrCardSaldos" hidden>
+        <div class="hr-saldos__bar">
+          <div class="hr-saldos__tot" id="hrSaldosTot"></div>
+          <div class="hr-saldos__ctrl">
+            <label class="hr-field"><span>Mostrar</span>
+              <select id="hrSaldosFiltro">
+                <option value="">Todos</option>
+                <option value="debe">Me deben horas</option>
+                <option value="favor">Les debo horas</option>
+              </select>
+            </label>
+            <label class="hr-field"><span>Ordenar</span>
+              <select id="hrSaldosOrden">
+                <option value="mayor">Más horas primero</option>
+                <option value="nombre">Por nombre</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <p class="hr-saldos__periodo" id="hrSaldosPeriodo"></p>
+        <table class="hr-table" id="hrTablaSaldos">
+          <thead>
+            <tr>
+              <th>Trabajador</th>
+              <th>Tiempo a favor</th>
+              <th>Tiempo en contra</th>
+              <th>Saldo acumulado</th>
               <th class="hr-col-action" aria-label="Ver detalle"></th>
             </tr>
           </thead>
@@ -301,6 +336,17 @@
           </div>
         </fieldset>
 
+        <fieldset class="hr-aj-group">
+          <legend>Usar horas a favor <small>(opcional)</small></legend>
+          <p class="hr-sub">Si salió antes usando su tiempo extra acumulado, indica el rango. Esos minutos se descuentan de su saldo.
+            Ej.: su papeleta de vacaciones empieza a las 11:00, pero salió 09:32 → de 09:30 a 11:00.</p>
+          <div class="hr-aj-horas">
+            <label class="hr-field"><span>Desde</span><input type="time" id="hrAjUsaDesde"></label>
+            <label class="hr-field"><span>Hasta</span><input type="time" id="hrAjUsaHasta"></label>
+            <p class="hr-aj-usa" id="hrAjUsaMin" aria-live="polite"></p>
+          </div>
+        </fieldset>
+
         <label class="hr-field hr-aj-motivo">
           <span>Motivo <b class="hr-txt-bad">*</b></span>
           <textarea id="hrAjMotivo" rows="3" maxlength="300" placeholder="Ej.: Comisión de servicio autorizada por gerencia"></textarea>
@@ -358,7 +404,7 @@
   <script src="../js/api/api-client.js"></script>
   <script src="../js/api/auth.api.js"></script>
   <script src="../js/utils/horarios-marcaciones.js?v=20261204-falta2"></script>
-  <script src="../js/controllers/horarios.controller.js?v=20261204-falta2"></script>
+  <script src="../js/controllers/horarios.controller.js?v=20261217-saldos"></script>
   <script src="../js/sidebar.js"></script>
 </body>
 </html>

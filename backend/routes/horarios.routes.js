@@ -199,7 +199,8 @@ function registerHorariosRoutes(app, deps) {
       .query(`
         SELECT IdAjuste, LTRIM(RTRIM(DNI)) AS DNI, CONVERT(char(10), Fecha, 23) AS Fecha,
                NoContarFalta, NoContarTardanza, NoContarSalida, NoContarExtra,
-               HoraEntrada, HoraSalida, Motivo, UsuarioRegistro, FechaRegistro, UsuarioModifica, FechaModifica
+               HoraEntrada, HoraSalida, UsaSaldoDesde, UsaSaldoHasta,
+               Motivo, UsuarioRegistro, FechaRegistro, UsuarioModifica, FechaModifica
         FROM dbo.TBL_GGHH_HorarioAjuste
         WHERE Activo = 1 AND Fecha >= @Desde AND Fecha <= @Hasta
       `);
@@ -217,6 +218,8 @@ function registerHorariosRoutes(app, deps) {
         NoContarExtra: !!a.NoContarExtra,
         HoraEntrada: a.HoraEntrada ? a.HoraEntrada.trim() : null,
         HoraSalida: a.HoraSalida ? a.HoraSalida.trim() : null,
+        UsaSaldoDesde: a.UsaSaldoDesde ? a.UsaSaldoDesde.trim() : null,
+        UsaSaldoHasta: a.UsaSaldoHasta ? a.UsaSaldoHasta.trim() : null,
         Motivo: a.Motivo,
         Usuario: a.UsuarioModifica || a.UsuarioRegistro,
         Fecha: a.FechaModifica || a.FechaRegistro,
@@ -302,6 +305,9 @@ function registerHorariosRoutes(app, deps) {
       const horaOk = (h) => h === '' || h === null || h === undefined || /^([01]\d|2[0-3]):[0-5]\d$/.test(String(h));
       const horaEntrada = b.horaEntrada ? String(b.horaEntrada).trim() : null;
       const horaSalida = b.horaSalida ? String(b.horaSalida).trim() : null;
+      // Usar horas a favor: rango del dia cubierto con su tiempo extra acumulado.
+      const usaDesde = b.usaSaldoDesde ? String(b.usaSaldoDesde).trim() : null;
+      const usaHasta = b.usaSaldoHasta ? String(b.usaSaldoHasta).trim() : null;
       const flags = {
         falta: !!b.noContarFalta,
         tardanza: !!b.noContarTardanza,
@@ -317,7 +323,14 @@ function registerHorariosRoutes(app, deps) {
       if (horaEntrada && horaSalida && aMin(horaSalida) <= aMin(horaEntrada)) {
         return res.status(400).json({ success: false, message: 'La hora de salida debe ser mayor que la de entrada' });
       }
-      if (!flags.falta && !flags.tardanza && !flags.salida && !flags.extra && !horaEntrada && !horaSalida) {
+      if (!horaOk(usaDesde) || !horaOk(usaHasta)) return res.status(400).json({ success: false, message: 'Hora inválida en horas a favor (usa HH:MM)' });
+      if (!!usaDesde !== !!usaHasta) {
+        return res.status(400).json({ success: false, message: 'Para usar horas a favor indica desde y hasta' });
+      }
+      if (usaDesde && aMin(usaHasta) <= aMin(usaDesde)) {
+        return res.status(400).json({ success: false, message: 'En horas a favor, "hasta" debe ser mayor que "desde"' });
+      }
+      if (!flags.falta && !flags.tardanza && !flags.salida && !flags.extra && !horaEntrada && !horaSalida && !usaDesde) {
         return res.status(400).json({ success: false, message: 'Elige al menos un ajuste' });
       }
 
@@ -336,6 +349,8 @@ function registerHorariosRoutes(app, deps) {
         .input('Extra', sql.Bit, flags.extra)
         .input('HoraEntrada', sql.Char(5), horaEntrada)
         .input('HoraSalida', sql.Char(5), horaSalida)
+        .input('UsaDesde', sql.Char(5), usaDesde)
+        .input('UsaHasta', sql.Char(5), usaHasta)
         .input('Motivo', sql.NVarChar(300), motivo)
         .input('Usuario', sql.VarChar(80), usuario);
 
@@ -350,20 +365,23 @@ function registerHorariosRoutes(app, deps) {
         await reqDb().input('Id', sql.Int, anterior.IdAjuste).query(`
           UPDATE dbo.TBL_GGHH_HorarioAjuste
              SET NoContarFalta = @Falta, NoContarTardanza = @Tardanza, NoContarSalida = @Salida, NoContarExtra = @Extra,
-                 HoraEntrada = @HoraEntrada, HoraSalida = @HoraSalida, Motivo = @Motivo,
+                 HoraEntrada = @HoraEntrada, HoraSalida = @HoraSalida,
+                 UsaSaldoDesde = @UsaDesde, UsaSaldoHasta = @UsaHasta, Motivo = @Motivo,
                  UsuarioModifica = @Usuario, FechaModifica = GETDATE()
            WHERE IdAjuste = @Id`);
         id = anterior.IdAjuste;
       } else {
         const ins = await reqDb().query(`
           INSERT INTO dbo.TBL_GGHH_HorarioAjuste
-            (DNI, Fecha, NoContarFalta, NoContarTardanza, NoContarSalida, NoContarExtra, HoraEntrada, HoraSalida, Motivo, UsuarioRegistro)
+            (DNI, Fecha, NoContarFalta, NoContarTardanza, NoContarSalida, NoContarExtra, HoraEntrada, HoraSalida,
+             UsaSaldoDesde, UsaSaldoHasta, Motivo, UsuarioRegistro)
           OUTPUT INSERTED.IdAjuste
-          VALUES (@DNI, @Fecha, @Falta, @Tardanza, @Salida, @Extra, @HoraEntrada, @HoraSalida, @Motivo, @Usuario)`);
+          VALUES (@DNI, @Fecha, @Falta, @Tardanza, @Salida, @Extra, @HoraEntrada, @HoraSalida,
+                  @UsaDesde, @UsaHasta, @Motivo, @Usuario)`);
         id = ins.recordset?.[0]?.IdAjuste;
       }
 
-      const nuevo = { dni, fecha: isoDate(fecha), ...flags, horaEntrada, horaSalida, motivo };
+      const nuevo = { dni, fecha: isoDate(fecha), ...flags, horaEntrada, horaSalida, usaSaldoDesde: usaDesde, usaSaldoHasta: usaHasta, motivo };
       await auditar(req, anterior ? 'EDITAR' : 'CREAR', id, anterior, nuevo, motivo);
       return res.json({ success: true, idAjuste: id, message: anterior ? 'Ajuste actualizado' : 'Ajuste registrado' });
     } catch (error) {

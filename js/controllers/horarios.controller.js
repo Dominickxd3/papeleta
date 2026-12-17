@@ -13,7 +13,8 @@
     ultimaCarga: null,
     orden: { campo: 'Trabajador', dir: 'asc' },
     panel: { dni: null, filtro: '' },
-    saldos: new Map() // saldo anterior por trabajador (desde el corte)
+    saldos: new Map(), // saldo anterior por trabajador (desde el corte)
+    saldosTodos: null // pestaña Saldos: saldo acumulado de todos
   };
 
   // ---------- utilidades ----------
@@ -123,6 +124,16 @@
     return Math.max(0, ultima - salida);
   }
   const tieneExtra = (r) => minutosExtra(r) > 0;
+
+  // Horas a favor usadas ese dia (ajuste manual): salio antes cubriendo el
+  // tiempo con su saldo acumulado. Esos minutos se restan del saldo.
+  function minutosUsaSaldo(r) {
+    const a = r.Ajuste;
+    if (!a || !a.UsaSaldoDesde || !a.UsaSaldoHasta) return 0;
+    const d = aMinutos(a.UsaSaldoDesde);
+    const h = aMinutos(a.UsaSaldoHasta);
+    return d !== null && h !== null && h > d ? h - d : 0;
+  }
 
   // ---------- control de papeletas contra las marcas ----------
   // Minutos fuera del permiso que se perdonan (0 = sin tolerancia).
@@ -543,6 +554,8 @@
       if (ev.salida + ev.permiso) s.diasDebeSalida = (s.diasDebeSalida || 0) + 1;
       const extra = minutosExtra(r);
       if (extra) { s.diasExtra += 1; s.minExtra += extra; }
+      const usa = minutosUsaSaldo(r);
+      if (usa) { s.usaSaldo = (s.usaSaldo || 0) + usa; s.diasUsaSaldo = (s.diasUsaSaldo || 0) + 1; }
       s.papeletas += num(r.CantidadPapeletas);
       s.horas += num(r.HorasPermiso);
     });
@@ -551,7 +564,8 @@
       s.asistencia = s.conMarca / Math.max(1, s.conMarca + s.sinMarca);
       // Saldo final: positivo = la empresa le debe; negativo = el trabajador debe.
       s.debeCompensa = s.debeCompensa || 0;
-      s.balance = s.minExtra - s.debeTarde - s.debeSalidas - s.debeCompensa;
+      s.usaSaldo = s.usaSaldo || 0;
+      s.balance = s.minExtra - s.debeTarde - s.debeSalidas - s.debeCompensa - s.usaSaldo;
     });
 
     const { campo, dir } = state.orden;
@@ -686,6 +700,112 @@
     return d === 1 && hasta === finMes ? titulo : `${titulo} (${fechaPartes(desde).corta.slice(0, 5)} – ${fechaPartes(hasta).corta.slice(0, 5)})`;
   }
 
+  // ---------- pestaña Saldos: quien me debe horas y a quien le debo ----------
+  // Saldo acumulado de todo el personal (que el usuario puede ver) desde el
+  // corte hasta la fecha "Hasta". Se carga mes por mes.
+  async function cargarSaldosTodos() {
+    const hasta = $('hrHasta').value;
+    if (!hasta || hasta < CORTE_SALDO) return;
+    const actual = state.saldosTodos;
+    if (actual && actual.hasta === hasta && actual.estado !== 'error') return;
+    state.saldosTodos = { hasta, estado: 'cargando', filas: [] };
+    if (state.vista === 'saldos') render();
+    try {
+      let filas = [];
+      for (const [a, b] of mesesDelRango(CORTE_SALDO, hasta)) {
+        const qs = new URLSearchParams({ desde: a, hasta: b });
+        const resp = await fetch(`${API_CONFIG.baseURL}/horarios?${qs}`, { headers: getAuthHeaders(), cache: 'no-store' });
+        const data = await handleResponse(resp);
+        filas = filas.concat(Array.isArray(data?.data) ? data.data : []);
+      }
+      if (state.saldosTodos?.hasta !== hasta) return; // cambio la fecha mientras cargaba
+      state.saldosTodos = { hasta, estado: 'ok', filas };
+    } catch (error) {
+      state.saldosTodos = { hasta, estado: 'error', mensaje: error?.message || 'No se pudo calcular' };
+    }
+    if (state.vista === 'saldos') render();
+  }
+
+  function renderSaldos() {
+    const tbody = $('hrTablaSaldos').querySelector('tbody');
+    const hasta = $('hrHasta').value;
+    $('hrSaldosPeriodo').textContent = hasta && hasta >= CORTE_SALDO
+      ? `Saldo acumulado del ${fechaPartes(CORTE_SALDO).corta} al ${fechaPartes(hasta).corta}. Cambia la fecha "Hasta" para verlo a otro día.`
+      : '';
+    const st = state.saldosTodos;
+    if (!hasta || hasta < CORTE_SALDO) {
+      $('hrPager').hidden = true; $('hrSaldosTot').innerHTML = '';
+      tbody.innerHTML = `<tr><td colspan="5" class="hr-empty">El saldo se cuenta desde el ${fechaPartes(CORTE_SALDO).corta}. Elige una fecha "Hasta" posterior.</td></tr>`;
+      return;
+    }
+    if (!st || st.hasta !== hasta || st.estado === 'cargando') {
+      $('hrPager').hidden = true; $('hrSaldosTot').innerHTML = '';
+      tbody.innerHTML = `<tr><td colspan="5" class="hr-empty"><i class="fa-solid fa-spinner fa-spin"></i>Calculando el saldo de cada trabajador desde el ${fechaPartes(CORTE_SALDO).corta}…</td></tr>`;
+      cargarSaldosTodos();
+      return;
+    }
+    if (st.estado === 'error') {
+      $('hrPager').hidden = true; $('hrSaldosTot').innerHTML = '';
+      tbody.innerHTML = `<tr><td colspan="5" class="hr-empty">${esc(st.mensaje)}</td></tr>`;
+      return;
+    }
+
+    // Mismos filtros de busqueda y area que el resto de la pagina
+    const texto = String($('hrBuscar').value || '').trim().toUpperCase();
+    const area = $('hrArea').value;
+    const filas = st.filas.filter((r) => (!texto || String(r.Trabajador || '').toUpperCase().includes(texto) || String(r.DNI || '').includes(texto)) &&
+      (!area || r.AreaERP === area));
+    const lista = resumir(filas).filter((s) => s.conMarca || s.balance);
+
+    const deben = lista.filter((s) => s.balance < 0);
+    const favor = lista.filter((s) => s.balance > 0);
+    const suma = (l) => l.reduce((t, s) => t + Math.abs(s.balance), 0);
+    $('hrSaldosTot').innerHTML = `
+      <button type="button" class="hr-saldos__box is-bad" data-saldo="debe">
+        <span>Me deben horas</span><strong>${minutosTexto(suma(deben))}</strong>
+        <small>${plural(deben.length, 'persona', 'personas')}</small>
+      </button>
+      <button type="button" class="hr-saldos__box is-ok" data-saldo="favor">
+        <span>Les debo horas</span><strong>${minutosTexto(suma(favor))}</strong>
+        <small>${plural(favor.length, 'persona', 'personas')}</small>
+      </button>`;
+    document.querySelectorAll('#hrSaldosTot [data-saldo]').forEach((b) =>
+      b.classList.toggle('active', b.dataset.saldo === $('hrSaldosFiltro').value));
+
+    const filtro = $('hrSaldosFiltro').value;
+    let ver = filtro === 'debe' ? deben : filtro === 'favor' ? favor : lista;
+    ver = [...ver].sort($('hrSaldosOrden').value === 'nombre'
+      ? (a, b) => String(a.Trabajador).localeCompare(String(b.Trabajador), 'es')
+      : (a, b) => Math.abs(b.balance) - Math.abs(a.balance) || String(a.Trabajador).localeCompare(String(b.Trabajador), 'es'));
+
+    if (!ver.length) {
+      $('hrPager').hidden = true;
+      tbody.innerHTML = '<tr><td colspan="5" class="hr-empty"><i class="fa-regular fa-user"></i>No hay trabajadores con este filtro.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = paginar(ver).map((s) => {
+      const enContra = s.debeTarde + s.debeSalidas + s.debeCompensa + s.usaSaldo;
+      const det = [];
+      if (s.debeTarde) det.push(`tardanzas ${minutosTexto(s.debeTarde)}`);
+      if (s.debeSalidas) det.push(`salidas ${minutosTexto(s.debeSalidas)}`);
+      if (s.debeCompensa) det.push(`compensación ${minutosTexto(s.debeCompensa)}`);
+      if (s.usaSaldo) det.push(`horas usadas ${minutosTexto(s.usaSaldo)}`);
+      const saldo = s.balance < 0
+        ? `<span class="hr-pill hr-pill--bad">Me debe ${minutosTexto(-s.balance)}</span>`
+        : s.balance > 0
+          ? `<span class="hr-pill hr-pill--ok">Le debo ${minutosTexto(s.balance)}</span>`
+          : '<span class="hr-note">Sin saldo</span>';
+      return `
+        <tr class="hr-row hr-clickable" data-dni="${esc(s.DNI)}" tabindex="0" title="Ver historial de ${esc(s.Trabajador)}">
+          <td data-label="Trabajador">${celdaTrabajador(s.Trabajador, `${esc(s.DNI)} · ${esc(tipoTitulo(s.Cargo))}`)}</td>
+          <td data-label="Tiempo a favor">${s.minExtra ? bloque(`+${minutosTexto(s.minExtra)}`, `extra en ${plural(s.diasExtra, 'día', 'días')}`, 'is-ok') : bloque(nota('Sin tiempo extra'), '')}</td>
+          <td data-label="Tiempo en contra">${enContra ? bloque(`−${minutosTexto(enContra)}`, det.join(' · '), 'is-warn') : bloque(nota('Nada en contra'), '')}</td>
+          <td data-label="Saldo acumulado">${saldo}</td>
+          <td class="hr-col-action"><span class="hr-link">Ver detalle <i class="fa-solid fa-chevron-right"></i></span></td>
+        </tr>`;
+    }).join('');
+  }
+
   // Saldo anterior del trabajador abierto (null si el periodo empieza en el corte o antes).
   function saldoAnteriorPanel() {
     const desde = $('hrDesde').value;
@@ -700,10 +820,11 @@
 
   // Un solo recuadro: quien debe a quien y como se llego a ese numero.
   function consolidadoHtml(s, anterior = null) {
-    const enContra = s.debeTarde + s.debeSalidas + s.debeCompensa;
+    const enContra = s.debeTarde + s.debeSalidas + s.debeCompensa + s.usaSaldo;
     const total = s.conMarca + s.sinMarca;
 
     const detContra = [];
+    if (s.usaSaldo) detContra.push(`Horas a favor usadas ${minutosTexto(s.usaSaldo)} (${plural(s.diasUsaSaldo || 0, 'día', 'días')})`);
     if (s.debeTarde) detContra.push(`Tardanzas ${minutosTexto(s.debeTarde)} (${plural(s.diasDebeTarde || 0, 'día', 'días')})`);
     if (s.debeSalidas) detContra.push(`Salidas antes ${minutosTexto(s.debeSalidas)} (${plural(s.diasDebeSalida || 0, 'día', 'días')})`);
     if (s.debeCompensa) detContra.push(`Papeletas de compensación ${minutosTexto(s.debeCompensa)} (${plural(s.diasCompensa || 0, 'día', 'días')})`);
@@ -790,7 +911,8 @@
       [comp.minutos, 'Por compensar' + (comp.breakPorRevisar ? ' (provisional)' : ''), ''],
       [ev.tarde, 'Tardanza por descontar', ''],
       [ev.salida, 'Salida anticipada por descontar', ''],
-      [ev.permiso, 'Tiempo fuera del permiso', '']
+      [ev.permiso, 'Tiempo fuera del permiso', ''],
+      [minutosUsaSaldo(r), 'Horas a favor usadas', '']
     ];
     const resumen = impactos.filter(([min]) => min > 0)
       .map(([min, etiqueta, signo]) =>
@@ -967,6 +1089,7 @@
         { header: 'Salida antes a descontar (min)', key: 'ms', width: 14 },
         { header: 'Tiempo extra (min)', key: 'ex', width: 12 },
         { header: 'Compensación a reponer (min)', key: 'co', width: 14 },
+        { header: 'Horas a favor usadas (min)', key: 'us', width: 14 },
         { header: 'Justificado con papeleta (min)', key: 'ju', width: 14 },
         { header: 'Saldo (min)', key: 'saldo', width: 11 },
         { header: 'Saldo', key: 'saldoTxt', width: 24 },
@@ -978,7 +1101,7 @@
           trab: s.Trabajador, dni: s.DNI, cargo: tipoTitulo(s.Cargo), area: areaDe.get(s.DNI),
           dias: s.conMarca, sin: s.sinMarca, fj: s.faltasJustificadas || 0, vac: s.vacaciones || 0,
           dt: s.diasTarde, mt: s.debeTarde, ds: s.salidas, ms: s.debeSalidas,
-          ex: s.minExtra, co: s.debeCompensa, ju: s.justificado, saldo: s.balance, saldoTxt: saldoTexto(s.balance),
+          ex: s.minExtra, co: s.debeCompensa, us: s.usaSaldo, ju: s.justificado, saldo: s.balance, saldoTxt: saldoTexto(s.balance),
           pap: s.papeletas, hp: Number(s.horas.toFixed(2))
         });
         const c = row.getCell('saldoTxt');
@@ -1038,7 +1161,7 @@
           mt: esTarde(r) ? num(r.MinutosTarde) : 0,
           ms: saleAntes(r) ? num(r.MinutosSalidaAntes) : 0,
           ex: minutosExtra(r),
-          desc: ev.tarde + ev.salida + ev.permiso + compensacionDia(r).minutos,
+          desc: ev.tarde + ev.salida + ev.permiso + compensacionDia(r).minutos + minutosUsaSaldo(r),
           np: tienePapeleta(r) ? r.NumeroPapeleta : '',
           tp: tienePapeleta(r) ? r.TipoPermiso : '',
           hp: tienePapeleta(r) ? r.HorarioPermiso : '',
@@ -1121,6 +1244,10 @@
     const partes = [];
     if (que.length) partes.push(`no cuenta: ${que.join(', ')}`);
     if (a.HoraEntrada || a.HoraSalida) partes.push(`horario corregido ${a.HoraEntrada || '—'} – ${a.HoraSalida || '—'} (era ${a.HorarioOriginal.replace('-', ' – ')})`);
+    if (a.UsaSaldoDesde && a.UsaSaldoHasta) {
+      const min = aMinutos(a.UsaSaldoHasta) - aMinutos(a.UsaSaldoDesde);
+      partes.push(`usó horas a favor de ${a.UsaSaldoDesde} a ${a.UsaSaldoHasta} (${minutosTexto(min)})`);
+    }
     return `<span class="hr-ajuste" title="${esc(a.Motivo)}"><i class="fa-solid fa-pen"></i> Ajustado por ${esc(a.Usuario)}: ${esc(partes.join(' · '))}<br><em>${esc(a.Motivo)}</em></span>`;
   }
 
@@ -1143,10 +1270,11 @@
   // Aplica en el navegador las mismas reglas que el servidor al guardar un ajuste.
   function simularAjuste(r, op) {
     const base = filaBase(r);
-    if (!(op.falta || op.tardanza || op.salida || op.extra || op.entrada || op.salidaHora)) return base;
+    if (!(op.falta || op.tardanza || op.salida || op.extra || op.entrada || op.salidaHora || (op.usaDesde && op.usaHasta))) return base;
     const d = { ...base, Ajuste: {
       NoContarFalta: !!op.falta, NoContarTardanza: !!op.tardanza, NoContarSalida: !!op.salida, NoContarExtra: !!op.extra,
       HoraEntrada: op.entrada || null, HoraSalida: op.salidaHora || null,
+      UsaSaldoDesde: op.usaDesde || null, UsaSaldoHasta: op.usaHasta || null,
       HorarioOriginal: `${hora(base.HoraEntradaProgramada)}-${hora(base.HoraSalidaProgramada)}`
     } };
     if (op.entrada) d.HoraEntradaProgramada = op.entrada;
@@ -1169,15 +1297,17 @@
     const comp = compensacionDia(d);
     const extra = minutosExtra(d);
     const salida = ev.salida + ev.permiso;
+    const usa = minutosUsaSaldo(d);
     return { falta: esSinMarca(d), tarde: ev.tarde, salida, compensa: comp.minutos, provisional: comp.breakPorRevisar,
-      extra, saldo: extra - (ev.tarde + salida + comp.minutos) };
+      extra, usa, saldo: extra - (ev.tarde + salida + comp.minutos + usa) };
   }
 
   function opcionesAjuste() {
     return {
       falta: $('hrAjFalta').checked, tardanza: $('hrAjTardanza').checked,
       salida: $('hrAjSalida').checked, extra: $('hrAjExtra').checked,
-      entrada: $('hrAjEntrada').value || '', salidaHora: $('hrAjSalidaHora').value || ''
+      entrada: $('hrAjEntrada').value || '', salidaHora: $('hrAjSalidaHora').value || '',
+      usaDesde: $('hrAjUsaDesde').value || '', usaHasta: $('hrAjUsaHasta').value || ''
     };
   }
 
@@ -1223,8 +1353,15 @@
       m.tarde ? `tardanza ${minutosTexto(m.tarde)}` : '',
       m.salida ? `salida antes ${minutosTexto(m.salida)}` : '',
       m.compensa ? `por compensar ${minutosTexto(m.compensa)}${m.provisional ? ' (provisional)' : ''}` : '',
+      m.usa ? `horas a favor usadas ${minutosTexto(m.usa)}` : '',
       m.extra ? `extra ${minutosTexto(m.extra)}` : ''
     ].filter(Boolean).join(' · ') || 'sin descuentos';
+    // Minutos del rango de horas a favor
+    const ud = aMinutos(op.usaDesde);
+    const uh = aMinutos(op.usaHasta);
+    $('hrAjUsaMin').textContent = ud !== null && uh !== null
+      ? (uh > ud ? `Se descuentan ${minutosTexto(uh - ud)} de su saldo` : '"Hasta" debe ser mayor que "desde"')
+      : '';
     const igual = JSON.stringify(antes) === JSON.stringify(despues);
     $('hrAjPreview').innerHTML = `
       <div><span>Sin ajuste</span><strong>${esc(saldoTexto(antes.saldo))}</strong><small>${esc(partes(antes))}</small></div>
@@ -1270,6 +1407,8 @@
     $('hrAjExtra').checked = !!a.NoContarExtra;
     $('hrAjEntrada').value = a.HoraEntrada || '';
     $('hrAjSalidaHora').value = a.HoraSalida || '';
+    $('hrAjUsaDesde').value = a.UsaSaldoDesde || '';
+    $('hrAjUsaHasta').value = a.UsaSaldoHasta || '';
     $('hrAjMotivo').value = a.Motivo || '';
     $('hrAjQuitar').hidden = !r.Ajuste;
     $('hrAjError').hidden = true;
@@ -1303,10 +1442,21 @@
       noContarExtra: $('hrAjExtra').checked,
       horaEntrada: $('hrAjEntrada').value || null,
       horaSalida: $('hrAjSalidaHora').value || null,
+      usaSaldoDesde: $('hrAjUsaDesde').value || null,
+      usaSaldoHasta: $('hrAjUsaHasta').value || null,
       motivo: $('hrAjMotivo').value.trim()
     };
-    if (!body.noContarFalta && !body.noContarTardanza && !body.noContarSalida && !body.noContarExtra && !body.horaEntrada && !body.horaSalida) {
-      errorAjuste('Elige al menos una opción o corrige el horario.');
+    if (!!body.usaSaldoDesde !== !!body.usaSaldoHasta) {
+      errorAjuste('Para usar horas a favor indica "desde" y "hasta".');
+      return;
+    }
+    if (body.usaSaldoDesde && aMinutos(body.usaSaldoHasta) <= aMinutos(body.usaSaldoDesde)) {
+      errorAjuste('En horas a favor, "hasta" debe ser mayor que "desde".');
+      return;
+    }
+    if (!body.noContarFalta && !body.noContarTardanza && !body.noContarSalida && !body.noContarExtra &&
+      !body.horaEntrada && !body.horaSalida && !body.usaSaldoDesde) {
+      errorAjuste('Elige al menos una opción, corrige el horario o indica las horas a favor usadas.');
       return;
     }
     if (body.motivo.length < 5) {
@@ -1322,6 +1472,7 @@
       await handleResponse(response);
       cerrarAjuste();
       state.saldos.clear();
+      state.saldosTodos = null;
       await cargar(true);
     } catch (error) {
       errorAjuste(error?.message || 'No se pudo guardar el ajuste.');
@@ -1342,6 +1493,7 @@
       await handleResponse(response);
       cerrarAjuste();
       state.saldos.clear();
+      state.saldosTodos = null;
       await cargar(true);
     } catch (error) {
       errorAjuste(error?.message || 'No se pudo quitar el ajuste.');
@@ -1466,12 +1618,14 @@
 
   // ---------- render general ----------
   function render() {
+    if (state.vista === 'saldos') { renderSaldos(); return; }
     const rows = filasFiltradas();
     if (state.vista === 'detalle') renderDetalle(rows);
     else renderResumen(rows);
   }
 
   function mostrarMensaje(html) {
+    if (state.vista === 'saldos') return; // la pestaña Saldos muestra su propio estado
     const tabla = state.vista === 'detalle' ? $('hrTablaDetalle') : $('hrTablaResumen');
     const cols = state.vista === 'detalle' ? 6 : 7;
     tabla.querySelector('tbody').innerHTML = `<tr><td colspan="${cols}" class="hr-empty">${html}</td></tr>`;
@@ -1513,6 +1667,7 @@
     state.cargando = true;
     if (!silencioso) {
       state.saldos.clear();
+      state.saldosTodos = null;
       state.pagina = 1;
       $('btnHrActualizar').disabled = true;
       mostrarMensaje('<i class="fa-solid fa-spinner fa-spin"></i>Cargando horarios…');
@@ -1568,6 +1723,10 @@
     });
     $('hrCardDetalle').hidden = vista !== 'detalle';
     $('hrCardResumen').hidden = vista !== 'resumen';
+    $('hrCardSaldos').hidden = vista !== 'saldos';
+    // El filtro de dias no aplica al saldo acumulado
+    $('hrFiltro').hidden = vista === 'saldos';
+    state.pagina = 1;
     render();
   }
 
@@ -1614,7 +1773,7 @@
       const fila = e.target.closest('tr.hr-clickable');
       if (fila) abrirPanel(fila.dataset.dni);
     };
-    ['hrTablaDetalle', 'hrTablaResumen'].forEach((id) => {
+    ['hrTablaDetalle', 'hrTablaResumen', 'hrTablaSaldos'].forEach((id) => {
       $(id).addEventListener('click', abrirDesdeFila);
       $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('tr.hr-clickable')) abrirDesdeFila(e); });
     });
@@ -1635,6 +1794,17 @@
     });
 
     $('btnHrExportar').addEventListener('click', exportarExcel);
+
+    // Pestaña Saldos: filtro, orden y recuadros de totales
+    $('hrSaldosFiltro').addEventListener('change', reRender);
+    $('hrSaldosOrden').addEventListener('change', reRender);
+    $('hrSaldosTot').addEventListener('click', (e) => {
+      const box = e.target.closest('[data-saldo]');
+      if (!box) return;
+      const f = $('hrSaldosFiltro');
+      f.value = f.value === box.dataset.saldo ? '' : box.dataset.saldo;
+      reRender();
+    });
 
     // Permisos de ajuste (solo ADMIN / RRHH)
     $('btnHrPermisos').addEventListener('click', abrirPermisos);
@@ -1680,9 +1850,9 @@
     $('hrAjCancelar').addEventListener('click', cerrarAjuste);
     $('hrAjOverlay').addEventListener('click', cerrarAjuste);
     $('hrAjQuitar').addEventListener('click', quitarAjuste);
-    ['hrAjFalta', 'hrAjTardanza', 'hrAjSalida', 'hrAjExtra', 'hrAjEntrada', 'hrAjSalidaHora', 'hrAjMotivo']
+    ['hrAjFalta', 'hrAjTardanza', 'hrAjSalida', 'hrAjExtra', 'hrAjEntrada', 'hrAjSalidaHora', 'hrAjUsaDesde', 'hrAjUsaHasta', 'hrAjMotivo']
       .forEach((id) => $(id).addEventListener('input', () => { $('hrAjError').hidden = true; }));
-    ['hrAjFalta', 'hrAjTardanza', 'hrAjSalida', 'hrAjExtra', 'hrAjEntrada', 'hrAjSalidaHora']
+    ['hrAjFalta', 'hrAjTardanza', 'hrAjSalida', 'hrAjExtra', 'hrAjEntrada', 'hrAjSalidaHora', 'hrAjUsaDesde', 'hrAjUsaHasta']
       .forEach((id) => $(id).addEventListener('change', actualizarAjuste));
     $('hrAjChips').addEventListener('click', (e) => {
       const chip = e.target.closest('[data-motivo]');
