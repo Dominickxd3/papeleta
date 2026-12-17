@@ -1000,7 +1000,8 @@
     const conAnterior = anterior && anterior.estado === 'ok';
     const previo = conAnterior ? anterior.balance : 0;
     const balance = s.balance + previo;
-    const firmado = (m) => (m < 0 ? '−' : m > 0 ? '+' : '') + minutosTexto(Math.abs(m));
+    // Sin signo: el color (rojo debe, verde a favor) y el texto lo indican
+    const firmado = (m) => minutosTexto(Math.abs(m));
     const tono = (m) => (m < 0 ? 'is-bad' : m > 0 ? 'is-ok' : '');
     const corte = fechaPartes(CORTE_SALDO).corta;
     const nota = balance < 0 ? 'Pendiente de recuperación' : balance > 0 ? 'A favor del trabajador' : 'Sin saldo pendiente';
